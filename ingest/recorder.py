@@ -1,0 +1,134 @@
+"""Record raw GTFS-RT snapshots to disk, for profiling and later replay.
+
+Layout:  <raw_dir>/date=YYYY-MM-DD/hour=HH/feed_<feed_ts>.pb.gz   (date/hour in UTC,
+taken from the feed header timestamp). A snapshot whose header timestamp equals the
+previous one is skipped: the feed has not refreshed, so there is no new data.
+
+Light on purpose: one HTTP GET every POLL_INTERVAL_S, gzip, write. No Kafka needed.
+
+    python -m ingest.recorder                 # runs until stopped
+    python -m ingest.recorder --max-polls 3   # quick check
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import gzip
+import json
+import logging
+import os
+import signal
+import time
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+
+from ingest.feed import FeedConfig, FeedError, decode, fetch_raw
+
+log = logging.getLogger("recorder")
+
+
+def snapshot_path(raw_dir: Path, feed_ts: int) -> Path:
+    t = dt.datetime.fromtimestamp(feed_ts, dt.UTC)
+    return raw_dir / f"date={t:%Y-%m-%d}" / f"hour={t:%H}" / f"feed_{feed_ts}.pb.gz"
+
+
+def write_snapshot(raw_dir: Path, feed_ts: int, raw: bytes) -> Path:
+    path = snapshot_path(raw_dir, feed_ts)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    with gzip.open(tmp, "wb", compresslevel=6) as fh:
+        fh.write(raw)
+    os.replace(tmp, path)  # atomic: a reader never sees half a file
+    return path
+
+
+def backoff_s(failures: int, base: float = 5.0, cap: float = 300.0) -> float:
+    """Exponential backoff after consecutive failures: 5, 10, 20 ... capped at 5 min."""
+    if failures <= 0:
+        return 0.0
+    return min(cap, base * 2 ** (failures - 1))
+
+
+class Recorder:
+    def __init__(self, cfg: FeedConfig, raw_dir: Path, interval_s: float):
+        self.cfg = cfg
+        self.raw_dir = raw_dir
+        self.interval_s = interval_s
+        self.last_feed_ts: int | None = None
+        self.failures = 0
+        self.stats = {"polls": 0, "written": 0, "unchanged": 0, "errors": 0}
+        self._stop = False
+
+    def stop(self, *_):
+        self._stop = True
+
+    def heartbeat(self, status: str, **extra):
+        data = {"ts_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "status": status,
+                "last_feed_ts": self.last_feed_ts, **self.stats, **extra}
+        hb = self.raw_dir / "_heartbeat.json"
+        hb.parent.mkdir(parents=True, exist_ok=True)
+        hb.write_text(json.dumps(data, indent=1))
+
+    def poll_once(self, client: httpx.Client) -> None:
+        self.stats["polls"] += 1
+        raw = fetch_raw(client, self.cfg)
+        msg = decode(raw)
+        feed_ts = int(msg.header.timestamp)
+        if feed_ts == self.last_feed_ts:
+            self.stats["unchanged"] += 1
+            return
+        path = write_snapshot(self.raw_dir, feed_ts, raw)
+        self.last_feed_ts = feed_ts
+        self.stats["written"] += 1
+        log.info("wrote %s entities=%d bytes=%d", path.name, len(msg.entity), len(raw))
+
+    def run(self, max_polls: int | None = None) -> None:
+        with httpx.Client(follow_redirects=True) as client:
+            while not self._stop and (max_polls is None or self.stats["polls"] < max_polls):
+                started = time.monotonic()
+                try:
+                    self.poll_once(client)
+                    self.failures = 0
+                    self.heartbeat("ok")
+                except (httpx.HTTPError, FeedError) as exc:
+                    self.failures += 1
+                    self.stats["errors"] += 1
+                    log.warning("poll failed (%d in a row): %s", self.failures, exc)
+                    self.heartbeat("error", error=str(exc)[:300])
+                wait = max(self.interval_s - (time.monotonic() - started), backoff_s(self.failures))
+                if max_polls is not None and self.stats["polls"] >= max_polls:
+                    break
+                end = time.monotonic() + wait
+                while not self._stop and time.monotonic() < end:
+                    time.sleep(min(1.0, end - time.monotonic()))
+        log.info("stopped: %s", self.stats)
+
+
+def main(argv: list[str] | None = None) -> None:
+    load_dotenv()  # before argparse, so .env values become the defaults
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--raw-dir", default=os.environ.get("RAW_DIR", "data/raw"))
+    ap.add_argument("--interval", type=float, default=float(os.environ.get("POLL_INTERVAL_S", 30)))
+    ap.add_argument("--max-polls", type=int, default=None)
+    ap.add_argument("--log-file", default=None)
+    args = ap.parse_args(argv)
+
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if args.log_file:
+        Path(args.log_file).parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(args.log_file, encoding="utf-8"))
+    logging.basicConfig(level=logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    rec = Recorder(FeedConfig.from_env(), Path(args.raw_dir), args.interval)
+    signal.signal(signal.SIGINT, rec.stop)
+    signal.signal(signal.SIGTERM, rec.stop)
+    rec.run(max_polls=args.max_polls)
+
+
+if __name__ == "__main__":
+    main()

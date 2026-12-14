@@ -1,0 +1,11 @@
+# secrets
+.env
+# local env / caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# data (raw recordings, GTFS zips, parquet) stays local
+data/
+# personal plan notes (Hinglish working doc)
+Delhi_Bus_Reliability_Plan.md
