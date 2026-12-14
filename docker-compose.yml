@@ -1,0 +1,64 @@
+# Phase 1 stack, sized for a 16 GB laptop: Redpanda is capped at 1 core / 1 GB.
+# More services (MinIO, Postgres, Prometheus, Grafana, Airflow) are added in later phases,
+# each behind a profile so only what a step needs is running.
+name: dilli-bus-pulse
+
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container        # single node, relaxed fsync: fine for a laptop
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --schema-registry-addr=internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+    ports:
+      - "19092:19092"   # Kafka API (host)
+      - "18081:18081"   # Schema Registry (host)
+      - "19644:9644"    # Admin API / Prometheus metrics
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 1500m
+
+  topics:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.6
+    depends_on:
+      redpanda: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "-c"]
+    # 6 partitions keyed by vehicle_id; 3 days retention on raw (it is also archived as .pb.gz),
+    # 7 days on the DLQ so rejects can be inspected.
+    command:
+      - |
+        rpk -X brokers=redpanda:9092 topic create vehicle_positions.raw -p 6 -r 1 \
+          -c retention.ms=259200000 -c compression.type=producer || true
+        rpk -X brokers=redpanda:9092 topic create vehicle_positions.dlq -p 1 -r 1 \
+          -c retention.ms=604800000 || true
+        rpk -X brokers=redpanda:9092 topic list
+    restart: "no"
+
+  console:
+    image: docker.redpanda.com/redpandadata/console:v2.8.5
+    depends_on:
+      redpanda: { condition: service_healthy }
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SCHEMAREGISTRY_ENABLED: "true"
+      KAFKA_SCHEMAREGISTRY_URLS: http://redpanda:8081
+    ports:
+      - "8080:8080"
+    mem_limit: 300m
+
+volumes:
+  redpanda-data:

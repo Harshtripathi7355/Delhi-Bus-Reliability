@@ -20,10 +20,12 @@ import logging
 import os
 import signal
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
+from google.transit import gtfs_realtime_pb2
 
 from ingest.feed import FeedConfig, FeedError, decode, fetch_raw
 
@@ -53,8 +55,15 @@ def backoff_s(failures: int, base: float = 5.0, cap: float = 300.0) -> float:
 
 
 class Recorder:
-    def __init__(self, cfg: FeedConfig, raw_dir: Path, interval_s: float):
+    def __init__(
+        self,
+        cfg: FeedConfig,
+        raw_dir: Path,
+        interval_s: float,
+        on_snapshot: Callable[[gtfs_realtime_pb2.FeedMessage, Path], None] | None = None,
+    ):
         self.cfg = cfg
+        self.on_snapshot = on_snapshot
         self.raw_dir = raw_dir
         self.interval_s = interval_s
         self.last_feed_ts: int | None = None
@@ -84,6 +93,8 @@ class Recorder:
         self.last_feed_ts = feed_ts
         self.stats["written"] += 1
         log.info("wrote %s entities=%d bytes=%d", path.name, len(msg.entity), len(raw))
+        if self.on_snapshot is not None:
+            self.on_snapshot(msg, path)
 
     def run(self, max_polls: int | None = None) -> None:
         with httpx.Client(follow_redirects=True) as client:
