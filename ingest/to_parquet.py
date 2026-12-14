@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 
 from ingest.feed import decode
 from ingest.messages import vehicle_records
-from ingest.replay import read_snapshot, snapshot_ts
+from ingest.snapshots import read_snapshot, snapshot_ts
 
 log = logging.getLogger("to_parquet")
 
@@ -63,12 +63,15 @@ def convert_hour(hour_dir: Path, out_root: Path, force: bool = False) -> int | N
             continue
         # ingest_ts unknown for archived files: use the feed timestamp
         rows.extend(vehicle_records(msg, raw_ref=f.name, ingest_ts=float(msg.header.timestamp)))
-    table = pa.Table.from_pylist(rows, schema=SCHEMA).replace_schema_metadata(
-        {"n_snapshots": str(len(files))}
+    # Sorting by vehicle then time roughly halves the file (zstd sees runs of similar values).
+    table = (
+        pa.Table.from_pylist(rows, schema=SCHEMA)
+        .sort_by([("vehicle_id", "ascending"), ("feed_ts", "ascending")])
+        .replace_schema_metadata({"n_snapshots": str(len(files))})
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
-    pq.write_table(table, tmp, compression="zstd")
+    pq.write_table(table, tmp, compression="zstd", compression_level=9)
     tmp.replace(out)
     return table.num_rows
 

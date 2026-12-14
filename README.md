@@ -42,6 +42,12 @@ The recorder writes `data/raw/date=YYYY-MM-DD/hour=HH/feed_<feed_ts>.pb.gz`. The
 the feed header timestamp. A snapshot whose header timestamp has not changed since the last poll is skipped.
 `data/raw/_heartbeat.json` holds the time of the last successful poll and the running counts.
 
+### Recording in the cloud
+
+[docs/CLOUD_RECORDING.md](docs/CLOUD_RECORDING.md) is a runbook for recording from a Claude Code cloud session (or any Linux
+box) with `scripts/cloud_record.sh`. It pushes one bronze Parquet file per UTC hour to the
+[`recordings`](https://github.com/Harshtripathi7355/Delhi-Bus-Reliability/tree/recordings) branch, about 115 MB a day.
+
 ## Volume estimate
 
 About 3,600 vehicles at one update every 25–30 s gives roughly **10–12M position events a day**. Gzipped raw

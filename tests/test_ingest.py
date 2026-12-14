@@ -3,7 +3,8 @@ import gzip
 from google.transit import gtfs_realtime_pb2
 
 from ingest.messages import vehicle_records
-from ingest.replay import list_snapshots, read_snapshot, schedule, snapshot_ts
+from ingest.replay import schedule
+from ingest.snapshots import list_snapshots, read_snapshot, snapshot_ts
 from tests.test_recorder import make_feed
 
 

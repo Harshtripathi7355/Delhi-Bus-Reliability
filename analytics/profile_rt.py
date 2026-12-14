@@ -156,7 +156,7 @@ def build_report(glob: str) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--glob", default="data/bronze/date=*/hour=*/positions.parquet")
+    ap.add_argument("--glob", default="data/bronze/date=*/hour=*/*.parquet")
     ap.add_argument("--out", default=None, help="write the Markdown here (UTF-8) instead of stdout")
     args = ap.parse_args(argv)
     report = build_report(args.glob)
