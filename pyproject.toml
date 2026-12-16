@@ -17,6 +17,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "dbt-duckdb>=1.7.5",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]

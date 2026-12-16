@@ -1,0 +1,77 @@
+version: 2
+
+models:
+  - name: stg_crossings
+    description: >
+      One row per bus crossing a reference point on its route, in IST, with a time band.
+      Produced by analytics/crossings.py from the silver fixes and the derived route paths.
+    columns:
+      - name: route_pair
+        description: Physical route, (route_id + 1) / 2. route_id itself is a direction.
+        tests: [not_null]
+      - name: direction
+        description: route_id % 2. The odd id of a pair is direction 1.
+        tests:
+          - not_null
+          - accepted_values: {values: [0, 1]}
+      - name: ref_point_m
+        description: Distance of the point from the start of the route path, in metres.
+        tests: [not_null]
+      - name: confidence
+        description: >
+          How long the fix gap behind the interpolation was: high is at most 90 s,
+          medium at most 5 min, low beyond that.
+        tests:
+          - not_null
+          - accepted_values: {values: ['high', 'medium', 'low']}
+      - name: time_band
+        tests:
+          - accepted_values: {values: ['early', 'am_peak', 'midday', 'pm_peak', 'night']}
+
+  - name: fct_headways
+    description: >
+      The gap between one bus and the next at the same point on the same route: what a
+      passenger waiting there experiences. Interpolations across gaps over 5 minutes are
+      excluded, and a vehicle is never counted as following itself.
+    columns:
+      - name: headway_s
+        tests:
+          - not_null
+          - dbt_utils.accepted_range: {min_value: 10, max_value: 7200, inclusive: true}
+      - name: vehicle_id
+        tests: [not_null]
+
+  - name: mart_point_wait
+    description: Average Wait Time per point on a route, by time band.
+    columns:
+      - name: awt_min
+        description: sum(h^2) / (2 sum(h)) in minutes. Not Excess Wait Time, which needs a schedule.
+        tests:
+          - not_null
+          - dbt_utils.accepted_range: {min_value: 0, max_value: 240}
+      - name: median_headway_min
+        tests: [not_null]
+    tests:
+      # AWT can never be below half the mean headway, and equals it only when every headway
+      # is identical. A violation means the formula or the inputs are wrong.
+      - dbt_utils.expression_is_true:
+          expression: "awt_min >= mean_headway_min / 2 - 0.01"
+
+  - name: mart_route_reliability
+    description: >
+      The route report card: wait time, bunching and gaps per route, direction, time band
+      and service day, with a 0-100 score. Observed reliability only, not schedule adherence.
+    columns:
+      - name: reliability_score
+        tests:
+          - not_null
+          - dbt_utils.accepted_range: {min_value: 0, max_value: 100, inclusive: true}
+      - name: bunching_pct
+        tests:
+          - dbt_utils.accepted_range: {min_value: 0, max_value: 100, inclusive: true}
+      - name: gap_pct
+        tests:
+          - dbt_utils.accepted_range: {min_value: 0, max_value: 100, inclusive: true}
+      - name: points_measured
+        tests:
+          - dbt_utils.accepted_range: {min_value: 1, inclusive: true}

@@ -11,3 +11,7 @@ data/
 Delhi_Bus_Reliability_Plan.md
 # worktree for the recordings branch
 /data/recordings
+# dbt
+/analytics/dbt/dbt_packages/
+/analytics/dbt/logs/
+/analytics/dbt/target/
