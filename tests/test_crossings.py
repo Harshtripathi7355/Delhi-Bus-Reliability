@@ -60,3 +60,18 @@ def test_too_few_fixes(dist):
 def test_stationary_bus_makes_no_crossings():
     ref, _, _ = crossings_for_trip(np.full(5, 500.0), np.arange(5.0) * 30)
     assert ref.size == 0
+
+
+def test_a_point_is_crossed_once_per_trip():
+    # A bus manoeuvring at a terminal: forward past 500, back, forward past 500 again.
+    dist = np.array([400.0, 600.0, 450.0, 700.0])
+    ts_in = np.array([0.0, 20.0, 40.0, 60.0])
+    ref, ts_out, _ = crossings_for_trip(dist, ts_in)
+    assert ref.tolist() == [500.0]
+    assert ts_out.tolist() == [10.0]  # the first crossing, not the later one
+
+
+def test_crossings_stay_in_time_order():
+    ref, ts_out, _ = crossings_for_trip(np.array([100.0, 2600.0]), np.array([0.0, 100.0]))
+    assert ref.tolist() == [500.0, 1000.0, 1500.0, 2000.0, 2500.0]
+    assert list(ts_out) == sorted(ts_out)

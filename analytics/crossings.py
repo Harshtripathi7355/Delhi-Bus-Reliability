@@ -10,8 +10,9 @@ t1 -> t2, each reference point d with d1 < d <= d2 is crossed at
     t = t1 + (d - d1) * (t2 - t1) / (d2 - d1)
 
 Only forward movement counts (d2 > d1), which is what keeps loops and GPS wobble from inventing
-crossings, and each crossing carries the fix gap it was interpolated from, so a crossing guessed
-across a five-minute hole is never mistaken for a measured one.
+crossings; a point is counted once per trip, because a bus turning at a terminal otherwise crosses
+the last points repeatedly; and each crossing carries the fix gap it was interpolated from, so a
+crossing guessed across a five-minute hole is never mistaken for a measured one.
 
 Swapping reference points for real stops later is a change of input, not of method: when static
 GTFS arrives, project the stops onto the same line and keep everything below.
@@ -90,7 +91,14 @@ def crossings_for_trip(
     offset = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts) + 1
     ref = (k1[step] + offset) * spacing
     frac = (ref - d1[step]) / (d2[step] - d1[step])
-    return ref, t1[step] + frac * gap[step], gap[step].astype(np.int64)
+    cross_ts = t1[step] + frac * gap[step]
+    gap_s = gap[step].astype(np.int64)
+
+    # A trip passes a point once. At a terminal a bus manoeuvres back and forth and would
+    # otherwise cross the last points several times, so keep the first crossing of each.
+    _, first = np.unique(ref, return_index=True)
+    first.sort()  # np.unique orders by value; restore time order
+    return ref[first], cross_ts[first], gap_s[first]
 
 
 def _confidence(gap_s: np.ndarray) -> np.ndarray:
