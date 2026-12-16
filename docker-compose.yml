@@ -60,6 +60,27 @@ services:
       - "8080:8080"
     mem_limit: 300m
 
+  # Live state for the map: the latest position of every bus. Postgres, not DuckDB, because this
+  # is the one table that is overwritten rather than appended, and a map reads it by key while the
+  # stream is writing it. Schema in infra/postgres/init.sql, applied on first start.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dilli
+      POSTGRES_PASSWORD: dilli            # local only; the port is bound to localhost below
+      POSTGRES_DB: dilli_bus_pulse
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5433:5432"             # 5433: a local Postgres may already have 5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dilli -d dilli_bus_pulse"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 400m
+
   # Spark runs in a container because Spark's Windows launcher scripts break on the spaces in
   # "Program Files" and in this project's path. Inside the stack it also reaches redpanda:9092
   # by name. Started on demand: docker compose --profile spark run --rm spark
@@ -71,6 +92,7 @@ services:
     image: dilli-bus-pulse/spark:4.0.1
     depends_on:
       redpanda: { condition: service_healthy }
+      postgres: { condition: service_healthy }
     user: root
     working_dir: /work
     volumes:
@@ -78,6 +100,10 @@ services:
       - ivy-cache:/opt/spark/.ivy2
     environment:
       HOME: /opt/spark
+      # spark-submit puts the script's own directory on sys.path, not the project root, so the
+      # job could not import stream.live_state without this.
+      PYTHONPATH: /work
+      LIVE_STATE_DSN: postgresql://dilli:dilli@postgres:5432/dilli_bus_pulse
     entrypoint:
       - /opt/spark/bin/spark-submit
       - --master=local[2]
@@ -168,6 +194,7 @@ services:
 volumes:
   redpanda-data:
   ivy-cache:
+  postgres-data:
   prometheus-data:
   grafana-data:
   airflow-home:

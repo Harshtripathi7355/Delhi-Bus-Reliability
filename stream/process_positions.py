@@ -10,6 +10,8 @@ The stream tier does what has to happen within seconds of a fix arriving:
   the producer partitions by, so all of a bus's events land on one partition and arrive in order.
 * **reject, never drop.** A bad fix goes to `vehicle_positions.dlq` with its reason. Rejects that
   vanish silently are how a pipeline lies about its own data quality.
+* **live state.** The newest fix of every bus is upserted into Postgres for the map, alongside
+  per-minute route counts. See `stream/live_state.py` for why the upsert cannot go backwards.
 
 Run it inside the compose stack, where `redpanda:9092` resolves:
 
@@ -39,6 +41,14 @@ from pyspark.sql.types import (
     StructField,
     StructType,
 )
+
+from stream.live_state import make_sink
+
+# The columns live_state needs; selected before collecting so the driver never pulls the rest.
+LIVE_COLUMNS = [
+    "vehicle_id", "label", "trip_id", "route_id", "lat", "lon", "bearing",
+    "vehicle_ts", "feed_ts", "step_m", "step_s",
+]
 
 # Must match ingest/messages.py.
 MESSAGE_SCHEMA = StructType([
@@ -193,13 +203,19 @@ def build_stream(spark: SparkSession, bootstrap: str, topic: str, starting: str)
     )
 
 
-def make_batch_writer(silver_path: str, bootstrap: str, dlq_topic: str):
+def make_batch_writer(silver_path: str, bootstrap: str, dlq_topic: str, live_sink=None):
     def write_batch(batch: DataFrame, batch_id: int) -> None:
         batch.persist()
         try:
             valid = batch.filter(F.col("reject_reason").isNull())
             if not valid.isEmpty():
                 (valid.write.mode("append").partitionBy("service_date").parquet(silver_path))
+                if live_sink is not None:
+                    # Collected to the driver on purpose: one micro-batch is at most a few tens of
+                    # thousands of rows at Delhi's size, and the upsert is a few thousand rows of
+                    # that. A failure here fails the batch, which is what should happen -- a map
+                    # quietly serving yesterday's positions is worse than a map that is down.
+                    live_sink(valid.select(*LIVE_COLUMNS).toPandas())
             rejects = batch.filter(F.col("reject_reason").isNotNull())
             if not rejects.isEmpty():
                 (
@@ -229,6 +245,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--checkpoint", default="/work/data/checkpoints/positions")
     ap.add_argument("--starting", default="earliest", choices=["earliest", "latest"])
     ap.add_argument("--once", action="store_true", help="drain what is there, then stop")
+    ap.add_argument("--no-live-state", action="store_true",
+                    help="skip the Postgres live-state upsert")
+    ap.add_argument("--live-dsn", default=None, help="overrides LIVE_STATE_DSN")
     args = ap.parse_args(argv)
 
     spark = (
@@ -242,7 +261,14 @@ def main(argv: list[str] | None = None) -> None:
     stream = build_stream(spark, args.bootstrap, args.topic, args.starting)
     writer = (
         stream.writeStream.outputMode("append")
-        .foreachBatch(make_batch_writer(args.silver, args.bootstrap, args.dlq_topic))
+        .foreachBatch(
+            make_batch_writer(
+                args.silver,
+                args.bootstrap,
+                args.dlq_topic,
+                None if args.no_live_state else make_sink(args.live_dsn),
+            )
+        )
         .option("checkpointLocation", args.checkpoint)
         .queryName("positions")
     )
