@@ -1,0 +1,69 @@
+"""The daily rebuild: silver, route paths, crossings, dbt marts, then the write-ups.
+
+This is the chain in the README, in order, with the parts that can run side by side doing so.
+Each step rewrites its own output, so a failed run is fixed by rerunning it, not by cleaning up.
+
+It runs at 04:30 IST, after the overnight lull, so the day it rebuilds is complete: the project's
+service date is IST minus four hours, which puts the boundary at 04:00.
+"""
+
+from __future__ import annotations
+
+import pendulum
+from airflow.providers.standard.operators.bash import BashOperator
+from airflow.sdk import DAG
+from common import DEFAULT_ARGS, IST, TAGS, dbt, py
+
+with DAG(
+    dag_id="dbp_daily_analytics",
+    description="silver -> route geometry -> crossings -> dbt marts -> docs",
+    schedule="30 4 * * *",
+    start_date=pendulum.datetime(2026, 12, 14, tz=IST),
+    catchup=False,
+    max_active_runs=1,
+    default_args=DEFAULT_ARGS,
+    tags=[*TAGS, "analytics"],
+) as dag:
+    silver = BashOperator(
+        task_id="silver",
+        bash_command=py("analytics.silver"),
+        execution_timeout=pendulum.duration(minutes=30),
+    )
+    geometry = BashOperator(
+        task_id="route_geometry",
+        bash_command=py("analytics.route_geometry"),
+        execution_timeout=pendulum.duration(hours=1),
+    )
+    crossings = BashOperator(
+        task_id="crossings",
+        bash_command=py("analytics.crossings"),
+        execution_timeout=pendulum.duration(hours=1),
+    )
+    # `dbt build` is run, not `dbt run`: the tests are the point. A model that loads but fails its
+    # test should fail the DAG, because the app reads these tables.
+    marts = BashOperator(
+        task_id="dbt_build",
+        bash_command=dbt("build"),
+        execution_timeout=pendulum.duration(minutes=30),
+    )
+
+    # The write-ups only read what the chain produced, so they run side by side at the end.
+    profile_rt = BashOperator(
+        task_id="profile_rt",
+        bash_command=py("analytics.profile_rt", "--out", "docs/data_profile_rt.md"),
+        execution_timeout=pendulum.duration(minutes=30),
+    )
+    profile_trips = BashOperator(
+        task_id="profile_trips",
+        bash_command=py("analytics.profile_trips", "--out", "docs/data_profile_trips.md"),
+        execution_timeout=pendulum.duration(minutes=30),
+    )
+    validation = BashOperator(
+        task_id="validate_interpolation",
+        bash_command=py(
+            "analytics.validate_interpolation", "--max-routes", "980", "--out", "docs/validation.md"
+        ),
+        execution_timeout=pendulum.duration(minutes=30),
+    )
+
+    silver >> geometry >> crossings >> marts >> [profile_rt, profile_trips, validation]

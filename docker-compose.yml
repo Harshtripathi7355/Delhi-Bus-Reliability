@@ -1,5 +1,5 @@
 # Phase 1 stack, sized for a 16 GB laptop: Redpanda is capped at 1 core / 1 GB.
-# More services (MinIO, Postgres, Airflow) are added in later phases,
+# More services (MinIO, Postgres) are added in later phases,
 # each behind a profile so only what a step needs is running.
 name: dilli-bus-pulse
 
@@ -129,8 +129,46 @@ services:
       - "3000:3000"
     mem_limit: 400m
 
+  # Orchestration, started on demand:
+  #   docker compose --profile airflow up -d
+  # One container running `airflow standalone` against SQLite: enough to schedule three DAGs on a
+  # laptop, and explicitly not a production setup. The UI is on :8081 because Redpanda Console
+  # already has :8080. The repository is mounted at /opt/project and the DAGs run its modules in
+  # place, so a task does exactly what the README's command does -- including writing to data/.
+  airflow:
+    profiles: ["airflow"]
+    build:
+      context: ./orchestration
+      dockerfile: Dockerfile
+    image: dilli-bus-pulse/airflow:3.4.1
+    command: ["standalone"]
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      # Named explicitly so the metadata DB lands on the volume, not in the image layer.
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/db/airflow.db
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__CORE__PARALLELISM: "2"            # a 16 GB laptop, with no GPU and no patience
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "2"
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "60"
+      AIRFLOW__API__PORT: "8080"
+      PYTHONPATH: /opt/project
+      TZ: Asia/Kolkata
+    env_file:
+      - path: .env                                # DTS_API_KEY, DTS_STATIC_URL
+        required: false
+    volumes:
+      - ./orchestration/dags:/opt/airflow/dags:ro
+      - airflow-home:/opt/airflow/logs
+      - airflow-db:/opt/airflow/db
+      - .:/opt/project
+    ports:
+      - "8081:8080"
+    mem_limit: 2g
+
 volumes:
   redpanda-data:
   ivy-cache:
   prometheus-data:
   grafana-data:
+  airflow-home:
+  airflow-db:

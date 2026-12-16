@@ -52,3 +52,32 @@ jobs:
         run: |
           docker compose config -q
           docker compose --profile spark config -q
+          docker compose --profile observability config -q
+          docker compose --profile airflow config -q
+
+      - name: Prometheus config and alert rules are valid
+        run: |
+          docker run --rm -v "$PWD/observability:/c:ro" --entrypoint promtool \
+            prom/prometheus:v3.1.0 check config /c/prometheus.yml
+          docker run --rm -v "$PWD/observability:/c:ro" --entrypoint promtool \
+            prom/prometheus:v3.1.0 check rules /c/alerts.yml
+
+  dags:
+    # The DAGs import Airflow, which is not a dependency of this project: it only exists in its
+    # own image. So this is the one place they are parsed for real.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the Airflow image
+        run: docker build -t dilli-bus-pulse/airflow:ci orchestration
+
+      - name: DAGs parse and the pipeline modules import
+        run: |
+          docker run --rm \
+            -v "$PWD:/opt/project:ro" \
+            -v "$PWD/orchestration/dags:/opt/airflow/dags:ro" \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=false \
+            -e PYTHONPATH=/opt/project \
+            dilli-bus-pulse/airflow:ci \
+            bash -c 'airflow db migrate -s >/dev/null && airflow dags list && airflow dags list-import-errors | tee /tmp/e && ! grep -q dbp_ /tmp/e'
