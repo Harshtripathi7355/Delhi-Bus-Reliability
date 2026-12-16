@@ -1,0 +1,249 @@
+"""Delhi Bus Reliability: route report cards from the recorded GTFS-RT feed.
+
+    uv run streamlit run app/streamlit_app.py
+
+Reads the dbt marts in data/warehouse.duckdb and the derived route paths in
+data/marts/route_geometry.parquet. Read-only: the app never builds anything.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+import pydeck as pdk
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parent.parent
+WAREHOUSE = ROOT / "data" / "warehouse.duckdb"
+GEOMETRY = ROOT / "data" / "marts" / "route_geometry.parquet"
+
+BAND_ORDER = ["early", "am_peak", "midday", "pm_peak", "night"]
+BAND_LABEL = {
+    "early": "Early (04–07)",
+    "am_peak": "Morning peak (07–11)",
+    "midday": "Midday (11–16)",
+    "pm_peak": "Evening peak (16–21)",
+    "night": "Night (21–04)",
+}
+
+st.set_page_config(page_title="Delhi Bus Reliability", page_icon="bus", layout="wide")
+
+
+@st.cache_resource
+def connect() -> duckdb.DuckDBPyConnection:
+    con = duckdb.connect(str(WAREHOUSE), read_only=True)
+    con.execute(
+        f"CREATE OR REPLACE VIEW geometry AS SELECT * FROM read_parquet('{GEOMETRY.as_posix()}')"
+    )
+    return con
+
+
+@st.cache_data(ttl=300)
+def query(sql: str, params: tuple = ()) -> pd.DataFrame:
+    return connect().execute(sql, list(params)).df()
+
+
+def band_label(band: str) -> str:
+    return BAND_LABEL.get(band, band)
+
+
+def route_name(route_pair: int, direction: int) -> str:
+    """Route ids pair as (odd, odd+1); the odd id is direction 1. See docs/data_profile.md."""
+    return str(2 * route_pair - 1 if direction else 2 * route_pair)
+
+
+if not WAREHOUSE.exists():
+    st.error(
+        "No warehouse yet. Build it first:\n\n"
+        "```\npython -m analytics.silver\n"
+        "python -m analytics.route_geometry\n"
+        "python -m analytics.crossings\n"
+        "cd analytics/dbt && dbt build --profiles-dir .\n```"
+    )
+    st.stop()
+
+st.title("Delhi Bus Reliability")
+st.caption(
+    "How long you actually wait for a Delhi cluster bus, measured from the live GPS feed. "
+    "Observed service only — the feed carries no timetable, so nothing here is a claim about "
+    "punctuality. See **Method and limits** at the bottom."
+)
+
+overview = query("""
+    SELECT count(DISTINCT (route_pair, direction)) AS route_directions,
+           count(DISTINCT route_pair) AS routes,
+           sum(headways) AS headways,
+           count(DISTINCT service_date) AS days,
+           round(avg(awt_min), 1) AS avg_wait
+    FROM mart_route_reliability
+""").iloc[0]
+
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Routes scored", f"{int(overview.routes):,}")
+c2.metric("Route directions", f"{int(overview.route_directions):,}")
+c3.metric("Headways measured", f"{int(overview.headways):,}")
+c4.metric("Typical wait", f"{overview.avg_wait:.1f} min")
+
+tab_route, tab_board, tab_method = st.tabs(
+    ["Route report card", "Leaderboards", "Method and limits"]
+)
+
+with tab_route:
+    routes = query("""
+        SELECT route_pair, direction, sum(headways) AS headways
+        FROM mart_route_reliability GROUP BY 1, 2 ORDER BY headways DESC
+    """)
+    if routes.empty:
+        st.info("No routes have enough data yet.")
+        st.stop()
+    routes["label"] = [
+        f"Route {route_name(r.route_pair, r.direction)}  "
+        f"(direction {r.direction}, {int(r.headways):,} headways)"
+        for r in routes.itertuples()
+    ]
+    picked = st.selectbox("Route", routes["label"], index=0)
+    row = routes[routes["label"] == picked].iloc[0]
+    rp, dr = int(row.route_pair), int(row.direction)
+
+    card = query(
+        "SELECT * FROM mart_route_reliability WHERE route_pair = ? AND direction = ?", (rp, dr)
+    )
+    card["band_rank"] = card["time_band"].map({b: i for i, b in enumerate(BAND_ORDER)})
+    card = card.sort_values("band_rank")
+
+    best = card.sort_values("reliability_score").iloc[-1]
+    worst = card.sort_values("reliability_score").iloc[0]
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Best time to travel", band_label(best.time_band), f"score {best.reliability_score}")
+    m2.metric("Worst", band_label(worst.time_band), f"score {worst.reliability_score}",
+              delta_color="inverse")
+    m3.metric("Longest typical wait", f"{card['awt_min'].max():.1f} min")
+
+    st.subheader("By time of day")
+    show = card[[
+        "time_band", "typical_headway_min", "awt_min", "worst_point_awt_min",
+        "bunching_pct", "gap_pct", "buses", "points_measured", "reliability_score",
+    ]].copy()
+    show["time_band"] = show["time_band"].map(band_label)
+    st.dataframe(
+        show.rename(columns={
+            "time_band": "Time of day",
+            "typical_headway_min": "Typical gap between buses (min)",
+            "awt_min": "What you actually wait (min)",
+            "worst_point_awt_min": "Worst stop on the route (min)",
+            "bunching_pct": "Bunched %",
+            "gap_pct": "Long gaps %",
+            "buses": "Buses",
+            "points_measured": "Points measured",
+            "reliability_score": "Score /100",
+        }),
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        "**What you actually wait** is the Average Wait Time for someone turning up at a random "
+        "moment. It is normally well above half the typical gap: buses arrive unevenly, and more "
+        "people are waiting during a long gap than a short one."
+    )
+
+    st.subheader("Where on the route the waiting happens")
+    points = query("""
+        SELECT ref_point_m / 1000.0 AS km_from_start, time_band, awt_min, median_headway_min
+        FROM mart_point_wait WHERE route_pair = ? AND direction = ? ORDER BY ref_point_m
+    """, (rp, dr))
+    if points.empty:
+        st.info("Not enough crossings along this route to chart.")
+    else:
+        st.line_chart(
+            points.pivot_table(index="km_from_start", columns="time_band", values="awt_min"),
+            x_label="km from the start of the route", y_label="wait (min)",
+        )
+
+    geom = query(
+        "SELECT wkt_wgs84, length_m, median_fit_m, pct_within_150m, n_trips FROM geometry "
+        "WHERE route_pair = ? AND direction = ?", (rp, dr)
+    )
+    if not geom.empty:
+        from shapely import from_wkt
+
+        coords = [[x, y] for x, y in from_wkt(geom.iloc[0].wkt_wgs84).coords]
+        st.subheader("The route, as the buses actually drive it")
+        st.pydeck_chart(pdk.Deck(
+            map_style=None,
+            initial_view_state=pdk.ViewState(
+                latitude=sum(c[1] for c in coords) / len(coords),
+                longitude=sum(c[0] for c in coords) / len(coords),
+                zoom=10.2,
+            ),
+            layers=[pdk.Layer(
+                "PathLayer",
+                data=[{"path": coords}],
+                get_path="path",
+                get_color=[220, 70, 40],
+                width_min_pixels=4,
+            )],
+        ))
+        g = geom.iloc[0]
+        st.caption(
+            f"Path built from {int(g.n_trips)} observed trips: {g.length_m / 1000:.1f} km, "
+            f"median fix-to-path distance {g.median_fit_m:.0f} m, "
+            f"{g.pct_within_150m:.0f}% of fixes within 150 m. No map data was used."
+        )
+
+with tab_board:
+    band = st.selectbox("Time of day", BAND_ORDER, index=3, format_func=band_label)
+    min_headways = st.slider("Minimum headways measured", 20, 500, 100, step=20)
+    board = query("""
+        SELECT route_pair, direction, awt_min, typical_headway_min, bunching_pct, gap_pct,
+               buses, headways, reliability_score
+        FROM mart_route_reliability
+        WHERE time_band = ? AND headways >= ?
+        ORDER BY reliability_score DESC
+    """, (band, min_headways))
+    if board.empty:
+        st.info("No routes clear that bar in this time band.")
+    else:
+        board.insert(0, "route", [route_name(r.route_pair, r.direction)
+                                  for r in board.itertuples()])
+        board = board.drop(columns=["route_pair"])
+        left, right = st.columns(2)
+        left.subheader("Most reliable")
+        left.dataframe(board.head(15), hide_index=True, width="stretch")
+        right.subheader("Least reliable")
+        right.dataframe(board.tail(15).iloc[::-1], hide_index=True, width="stretch")
+
+with tab_method:
+    st.markdown("""
+### How this is measured
+
+Every 15 seconds the project records Delhi's live bus feed (GTFS-Realtime VehiclePositions from
+the Delhi Transport Stack). Each snapshot is deduplicated down to distinct GPS fixes, cleaned, and
+turned into reliability metrics:
+
+1. **Route paths are derived from the buses themselves.** The feed ships no `shapes.txt`, so each
+   route's path is built from observed trajectories, and a route whose trips disagree is excluded.
+2. **Reference points every 500 m** stand in for bus stops, which the feed does not carry. The time
+   a bus passed each point is interpolated between its two surrounding GPS fixes.
+3. **Headway** is the gap between one bus and the next at the same point.
+4. **What you actually wait** is Average Wait Time, `sum(h²) / (2 × sum(h))`, for a passenger
+   arriving at a random moment.
+5. **Bunched** means a gap under a quarter of that route's own typical gap for that time of day;
+   **long gaps** means over twice it.
+
+### What this is not
+
+- **Not punctuality.** The feed carries no timetable: every trip is marked `ADDED` and its start
+  time is created as the bus starts moving. So there is no Excess Wait Time, no on-time
+  performance, and no count of trips that never ran. Those need the static GTFS schedule.
+- **Not all of Delhi.** The feed carries cluster buses; DTC buses are listed as coming later.
+- **Not stops.** Points every 500 m are a stand-in. A point may sit between two real stops.
+- **Not a long record.** The window recorded so far is short, and a single day's traffic, weather
+  or protest can move these numbers.
+
+The feed's own `speed` field is ignored: it moves opposite to how fast buses are really going
+(correlation −0.60 against speed derived from positions), so every speed here comes from positions.
+
+Full write-up: `docs/data_profile.md` in the repository.
+""")
