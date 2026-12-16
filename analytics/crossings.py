@@ -14,6 +14,12 @@ crossings; a point is counted once per trip, because a bus turning at a terminal
 the last points repeatedly; and each crossing carries the fix gap it was interpolated from, so a
 crossing guessed across a five-minute hole is never mistaken for a measured one.
 
+Where a route path passes close to itself -- a loop, or an out-and-back on one road -- projecting
+a position onto the line is ambiguous: the same physical spot maps to two very different distances
+along the route, and a crossing there can be minutes out. Those reference points are found up front
+from the geometry alone and marked `ambiguous`; downstream they are excluded from headways. This is
+the 1.4% error tail that `analytics.validate_interpolation` turned up.
+
 Swapping reference points for real stops later is a change of input, not of method: when static
 GTFS arrives, project the stops onto the same line and keep everything below.
 
@@ -44,6 +50,15 @@ MAX_GAP_S = 900  # never interpolate across a gap longer than this
 CONF_HIGH_S = 90  # gap at or under this: the crossing is measured, not guessed
 CONF_MED_S = 300
 
+# A reference point is ambiguous when another stretch of the same path, at least
+# AMBIG_SEPARATION_M further along, comes within AMBIG_RADIUS_M of it. The radius is about
+# twice the typical path fit error, so a fix landing midway between the two strands is within
+# normal error of both; the separation is one reference point, below which a mis-projection
+# does not change which point a bus is said to have crossed.
+AMBIG_RADIUS_M = 100.0
+AMBIG_SEPARATION_M = 500.0
+AMBIG_SAMPLE_M = 25.0  # how finely the path is sampled when looking for near-misses
+
 SCHEMA = pa.schema(
     [
         ("service_date", pa.date32()),
@@ -55,6 +70,7 @@ SCHEMA = pa.schema(
         ("crossing_ts", pa.float64()),
         ("gap_s", pa.int32()),
         ("confidence", pa.string()),
+        ("ambiguous", pa.bool_()),
     ]
 )
 
@@ -101,6 +117,38 @@ def crossings_for_trip(
     return ref[first], cross_ts[first], gap_s[first]
 
 
+def ambiguous_points(
+    line: LineString,
+    spacing: float = SPACING_M,
+    radius_m: float = AMBIG_RADIUS_M,
+    separation_m: float = AMBIG_SEPARATION_M,
+    sample_m: float = AMBIG_SAMPLE_M,
+) -> np.ndarray:
+    """Which reference points of this path sit near another stretch of the same path?
+
+    Returns the ambiguous reference distances in metres. A path that passes within `radius_m`
+    of itself, measured between places at least `separation_m` apart along it, cannot be used
+    to say where a nearby bus is: `line_locate_point` picks the nearer strand, and which one is
+    nearer is decided by a few metres of GPS noise.
+    """
+    length = line.length
+    refs = np.arange(spacing, length + 1e-9, spacing)
+    if refs.size == 0:
+        return refs
+    # Sample the whole path, then ask each reference point for its closest sample that is far
+    # away along the line. Both arrays are small (a 35 km route samples to ~1,400 points), so
+    # the full distance matrix is cheaper than building an index.
+    samples = np.arange(0.0, length + sample_m, sample_m)
+    sxy = shapely.get_coordinates(shapely.line_interpolate_point(line, samples))
+    rxy = shapely.get_coordinates(shapely.line_interpolate_point(line, refs))
+    far = np.abs(refs[:, None] - samples[None, :]) >= separation_m
+    if not far.any():
+        return np.empty(0)
+    d2 = (rxy[:, None, 0] - sxy[None, :, 0]) ** 2 + (rxy[:, None, 1] - sxy[None, :, 1]) ** 2
+    nearest = np.where(far, d2, np.inf).min(axis=1)
+    return refs[nearest <= radius_m**2]
+
+
 def _confidence(gap_s: np.ndarray) -> np.ndarray:
     return np.where(gap_s <= CONF_HIGH_S, "high", np.where(gap_s <= CONF_MED_S, "medium", "low"))
 
@@ -129,9 +177,15 @@ def build(
 
     chunks: list[pa.Table] = []
     total = off_route = 0
+    n_ambig_pts = n_ref_pts = 0
     for i, (route_pair, direction, wkt) in enumerate(routes, 1):
         line_wgs = shapely.from_wkt(wkt)
         line = LineString([TO_M.transform(x, y) for x, y in line_wgs.coords])
+        # Indices, not metres: both sides are multiples of `spacing`, but only exactly so in
+        # real arithmetic.
+        ambig = set(np.round(ambiguous_points(line, spacing) / spacing).astype(np.int64).tolist())
+        n_ambig_pts += len(ambig)
+        n_ref_pts += int(line.length // spacing)
         df = con.execute(
             "SELECT service_date, trip_id, vehicle_id, vehicle_ts, lat, lon FROM fixes "
             "WHERE route_pair = ? AND direction = ? ORDER BY trip_id, vehicle_ts",
@@ -176,6 +230,10 @@ def build(
                     "crossing_ts": pa.array(np.concatenate(tss), pa.float64()),
                     "gap_s": pa.array(gap_all, pa.int32()),
                     "confidence": pa.array(_confidence(gap_all), pa.string()),
+                    "ambiguous": pa.array(
+                        np.isin(np.round(ref_all / spacing).astype(np.int64), list(ambig)),
+                        pa.bool_(),
+                    ),
                 },
                 schema=SCHEMA,
             )
@@ -187,6 +245,9 @@ def build(
     if total:
         log.info("off-route fixes dropped: %d of %d (%.2f%%)", off_route, total,
                  100 * off_route / total)
+    if n_ref_pts:
+        log.info("reference points where the path passes close to itself: %d of %d (%.2f%%)",
+                 n_ambig_pts, n_ref_pts, 100 * n_ambig_pts / n_ref_pts)
     return pa.concat_tables(chunks) if chunks else SCHEMA.empty_table()
 
 

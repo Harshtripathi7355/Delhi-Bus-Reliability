@@ -26,6 +26,12 @@ models:
           - not_null
           - accepted_values:
               arguments: {values: ['high', 'medium', 'low']}
+      - name: ambiguous
+        description: >
+          True where the route path passes within 100 m of itself, measured between places at
+          least one reference point apart along it. A position there cannot be assigned to one
+          strand or the other, so these crossings are excluded from fct_headways.
+        tests: [not_null]
       - name: time_band
         tests:
           - accepted_values:

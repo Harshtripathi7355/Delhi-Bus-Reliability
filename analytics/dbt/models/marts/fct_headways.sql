@@ -1,13 +1,17 @@
 -- Headway = the gap between one bus and the next at the same point on the same route.
 -- This is what a passenger waiting at that point actually experiences.
 --
--- Only crossings interpolated from a fix gap of at most 5 minutes are used ('high' or 'medium'):
--- a headway measured across a longer hole would be an artefact of missing data, not of service.
+-- Two filters, for two different problems:
+--   confidence -- only crossings interpolated from a fix gap of at most 5 minutes ('high' or
+--     'medium'). A headway measured across a longer hole is an artefact of missing data.
+--   ambiguous -- reference points where the route path passes close to itself, so a position
+--     cannot be placed on one strand or the other. See analytics/crossings.py.
 with crossings as (
 
     select *
     from {{ ref('stg_crossings') }}
     where confidence in ('high', 'medium')
+      and not ambiguous
 
 ),
 

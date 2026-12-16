@@ -30,7 +30,12 @@ import shapely
 from pyproj import Transformer
 from shapely import LineString
 
-from analytics.crossings import MAX_OFF_ROUTE_M, SPACING_M, crossings_for_trip
+from analytics.crossings import (
+    MAX_OFF_ROUTE_M,
+    SPACING_M,
+    ambiguous_points,
+    crossings_for_trip,
+)
 
 log = logging.getLogger("validate")
 
@@ -42,7 +47,8 @@ KEEP_EVERY = (2, 3)  # drop every other fix, then two in three
 
 
 def compare_trip(
-    dist: np.ndarray, ts: np.ndarray, keep_every: int, spacing: float
+    dist: np.ndarray, ts: np.ndarray, keep_every: int, spacing: float,
+    ambig: set[int] | None = None,
 ) -> pd.DataFrame:
     """Reference crossings vs crossings from every `keep_every`-th fix, joined on the point."""
     ref_p, ref_t, _ = crossings_for_trip(dist, ts, spacing)
@@ -54,6 +60,8 @@ def compare_trip(
     both = ref.merge(sparse, on="ref_point_m", how="inner")
     both["abs_err_s"] = (both["t_sparse"] - both["t_ref"]).abs()
     both["keep_every"] = keep_every
+    idx = np.round(both["ref_point_m"].to_numpy() / spacing).astype(np.int64)
+    both["ambiguous"] = np.isin(idx, list(ambig)) if ambig else False
     return both
 
 
@@ -78,6 +86,7 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float) -
     dense_trips = 0
     for route_pair, direction, wkt in routes:
         line = LineString([TO_M.transform(x, y) for x, y in shapely.from_wkt(wkt).coords])
+        ambig = set(np.round(ambiguous_points(line, spacing) / spacing).astype(np.int64).tolist())
         df = con.execute(
             "SELECT trip_id, vehicle_ts, lat, lon FROM fixes "
             "WHERE route_pair = ? AND direction = ? ORDER BY trip_id, vehicle_ts",
@@ -95,7 +104,7 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float) -
                 continue
             dense_trips += 1
             for keep in KEEP_EVERY:
-                res = compare_trip(g["dist"].to_numpy(), ts, keep, spacing)
+                res = compare_trip(g["dist"].to_numpy(), ts, keep, spacing, ambig)
                 if not res.empty:
                     out.append(res)
     log.info("%d densely reported trips compared", dense_trips)
@@ -130,20 +139,48 @@ def report(df: pd.DataFrame, dense_trips_note: str = "") -> str:
         index=["5 s", "15 s", "30 s", "60 s", "300 s"],
     )
     lines.append(within.to_markdown())
+    lines.append("\n## Points where the path passes close to itself\n")
+    amb = df["ambiguous"]
+    lines.append(
+        "`analytics.crossings` marks a reference point `ambiguous` when another stretch of the "
+        "same path comes within 100 m of it, at least one reference point further along. A "
+        "position there cannot be placed on one strand or the other, and the pipeline drops "
+        "those crossings before computing headways. This is what that flag is worth.\n"
+    )
+    def stats(err: pd.Series) -> dict[str, object]:
+        if err.empty:
+            return {"crossings": 0, "share of all": "0.00%", "mean error (s)": float("nan"),
+                    "median (s)": float("nan"), "p99 (s)": float("nan"), "over 60 s": "-"}
+        return {
+            "crossings": len(err),
+            "share of all": f"{100 * len(err) / len(df):.2f}%",
+            "mean error (s)": round(err.mean(), 1),
+            "median (s)": round(err.median(), 1),
+            "p99 (s)": round(err.quantile(0.99), 1),
+            "over 60 s": f"{100 * (err > 60).mean():.2f}%",
+        }
+
+    split = pd.DataFrame(
+        [stats(df.loc[~amb, "abs_err_s"]), stats(df.loc[amb, "abs_err_s"])],
+        index=["kept", "dropped as ambiguous"],
+    )
+    lines.append(split.to_markdown())
+
     lines.append("\n## Overall\n")
     conf = df[df["gap_s"] <= 90]["abs_err_s"]
     tail = overall > 60
+    kept = df.loc[~amb, "abs_err_s"]
+    kept_tail = kept > 60
+    caught = 100 * (amb & tail).sum() / tail.sum() if tail.any() else 0.0
     lines.append(
         f"- Median absolute error: **{overall.median():.1f} s**; "
         f"p90 {overall.quantile(0.9):.1f} s.\n"
         f"- Mean is **{overall.mean():.1f} s**, well above the median, because of a thin tail: "
         f"**{100 * tail.mean():.2f}%** of crossings are off by over a minute and the worst is "
         f"{overall.max():.0f} s.\n"
-        f"- Those outliers are where a route path passes close to itself. Projecting a position "
-        f"onto the line is ambiguous there, so dropping fixes can attribute a crossing to the "
-        f"wrong pass. They sit on {df[tail]['ref_point_m'].nunique()} distinct points out of "
-        f"{df['ref_point_m'].nunique()}. Flagging self-proximate points and lowering their "
-        f"confidence is the fix, and is not done yet.\n"
+        f"- **{caught:.1f}%** of that tail sits on points flagged ambiguous, which the pipeline "
+        f"drops. On what it keeps the mean falls to **{kept.mean():.1f} s** and the tail to "
+        f"**{100 * kept_tail.mean():.2f}%**, with p99 {kept.quantile(0.99):.1f} s.\n"
         f"- Restricted to the gaps the pipeline calls `high` confidence (at most 90 s): "
         f"median {conf.median():.1f} s, p90 {conf.quantile(0.9):.1f} s.\n"
         f"- Headways are differences of two crossing times, so an error of e seconds in each "

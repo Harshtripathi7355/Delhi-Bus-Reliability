@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
+from shapely import LineString
 
-from analytics.crossings import crossings_for_trip
+from analytics.crossings import ambiguous_points, crossings_for_trip
 
 
 def test_interpolates_a_single_crossing():
@@ -75,3 +76,56 @@ def test_crossings_stay_in_time_order():
     ref, ts_out, _ = crossings_for_trip(np.array([100.0, 2600.0]), np.array([0.0, 100.0]))
     assert ref.tolist() == [500.0, 1000.0, 1500.0, 2000.0, 2500.0]
     assert list(ts_out) == sorted(ts_out)
+
+
+# --- reference points where a path passes close to itself ---------------------------------
+
+
+def test_a_straight_path_has_no_ambiguous_points():
+    line = LineString([(0, 0), (20_000, 0)])
+    assert ambiguous_points(line).size == 0
+
+
+def test_an_out_and_back_is_ambiguous_throughout():
+    # Out 10 km and back along a road 40 m to the side: every point has a twin 40 m away, far
+    # enough along the line to be a different place.
+    line = LineString([(0, 0), (10_000, 0), (10_000, 40), (0, 40)])
+    ambig = ambiguous_points(line)
+    # Only the ends are exempt, where the two strands are within one reference point of each other.
+    assert ambig.size >= 0.8 * (line.length // 500)
+
+
+def test_a_path_that_merely_bends_back_far_away_is_fine():
+    # Out 10 km and back 2 km to the side: it never comes near itself.
+    line = LineString([(0, 0), (10_000, 0), (10_000, 2_000), (0, 2_000)])
+    assert ambiguous_points(line).size == 0
+
+
+def test_only_the_doubled_back_stretch_is_flagged():
+    # Out 6 km, back 2 km along a road 60 m to the side, then away: only the doubled-back
+    # stretch and its twin are ambiguous, which is 4-8 km along the line.
+    line = LineString(
+        [(0, 0), (6_000, 0), (6_000, 60), (4_000, 60), (4_000, 2_000), (0, 2_000)]
+    )
+    ambig = set(ambiguous_points(line).tolist())
+    assert {4_000, 4_500, 5_000, 5_500, 6_500, 7_000, 7_500, 8_000} <= ambig
+    assert not ambig & {500, 1_000, 2_000, 3_000, 10_000, 12_000, 13_000}
+    # The tip of the hairpin is not ambiguous: its twin is 60 m further along the line, not a
+    # different place, so there is nothing to confuse it with.
+    assert 6_000 not in ambig
+
+
+def test_a_self_crossing_between_reference_points_is_not_flagged():
+    # The spur rejoins 50 m from the start, but the nearest reference point is 430 m back along
+    # the line and nowhere near the other strand. Nothing is flagged, and nothing should be:
+    # the flag is about reference points, not about every place a path touches itself.
+    line = LineString([(0, 0), (6_000, 0), (6_000, 3_000), (50, 3_000), (50, 20)])
+    assert ambiguous_points(line).size == 0
+
+
+def test_the_radius_and_separation_are_what_decide_it():
+    line = LineString([(0, 0), (10_000, 0), (10_000, 150), (0, 150)])
+    assert ambiguous_points(line, radius_m=100).size == 0  # 150 m apart: not near itself
+    assert ambiguous_points(line, radius_m=200).size > 0
+    # Raise the separation past the length of the path and nothing can qualify.
+    assert ambiguous_points(line, radius_m=200, separation_m=60_000).size == 0

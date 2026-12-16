@@ -17,6 +17,7 @@ select
     to_timestamp(crossing_ts) at time zone 'Asia/Kolkata'            as crossing_ist,
     gap_s,
     confidence,
+    ambiguous,
     case
         when hour(to_timestamp(crossing_ts) at time zone 'Asia/Kolkata') between 4 and 6  then 'early'
         when hour(to_timestamp(crossing_ts) at time zone 'Asia/Kolkata') between 7 and 10 then 'am_peak'
