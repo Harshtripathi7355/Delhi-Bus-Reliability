@@ -73,6 +73,10 @@ The feed gives positions but no route shapes and no stops, so both are derived f
 - **980 of 1,226 route directions came out clean: median fix-to-path distance 10.9 m, with 97% of
   fixes within 150 m.** About 21,000 km of route geometry, from GPS alone. The rest are marked `low`
   and excluded rather than guessed at.
+- **The interpolation was held to account by dropping fixes.** Recomputing crossing times from
+  every second fix and comparing with the full-density answer gives a **median error of 2.4 s**, with
+  **96.6% within 30 s**, over 39,608 crossings. A 1.4% tail sits where a route path passes close to
+  itself and projection is ambiguous: [docs/validation.md](docs/validation.md).
 - Reference points every 500 m then stand in for stops. When static GTFS arrives, real stops project
   onto the same lines and nothing downstream changes.
 
@@ -114,14 +118,16 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 | 0 | Feed access, recorder, profiling | ✅ 3.49M fixes, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 980 paths, 576,818 crossings, 23 dbt nodes green |
+| 3 | Route geometry, crossings, dbt marts | ✅ 980 paths, 576,818 crossings, 23 dbt nodes green, interpolation median error 2.4 s |
 | 4 | Airflow + Prometheus/Grafana | ⏳ |
 | 5 | Streamlit + findings | ✅ app and [findings](docs/findings.md); weekly auto-report ⏳ |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
 
 Not done yet, and listed so nothing here overstates itself: no Postgres live-state sink, no
-orchestration, no observability stack, no load test, and **no ground-truth validation** — nobody has
-yet stood at a bus stop with a notebook to check the inferred arrivals against reality.
+orchestration, no observability stack, no load test, and **no ground-truth validation** — the interpolation has
+been checked against itself ([docs/validation.md](docs/validation.md)), but nobody has yet stood at
+a bus stop with a notebook to check the inferred arrivals against reality, and that is the one check
+that would catch an error the method and the feed share.
 
 ### Why dbt has its own environment
 
