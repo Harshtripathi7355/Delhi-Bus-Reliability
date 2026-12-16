@@ -4,8 +4,8 @@ Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes wh
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.
 
-> **The headline:** across **682 routes** and **451,390 measured gaps between buses**, a passenger
-> waits **1.66× longer** than the same buses evenly spaced would require. **11.2%** of gaps are under
+> **The headline:** across **675 routes** and **480,038 measured gaps between buses**, a passenger
+> waits **1.65× longer** than the same buses evenly spaced would require. **11.1%** of gaps are under
 > two minutes — buses arriving in pairs — while **26.6%** are over half an hour.
 >
 > Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
@@ -16,13 +16,13 @@ Profiling came before the pipeline, and it changed the design three times
 ([docs/data_profile.md](docs/data_profile.md)):
 
 1. **There is no timetable.** Every trip is `schedule_relationship = ADDED`, and `start_time` is
-   written as the bus starts moving (median 13 s before its first sighting). So Excess Wait Time,
+   written as the bus starts moving (median 14 s before its first sighting). So Excess Wait Time,
    on-time performance and "ghost trips" are not computable from this feed, and the project measures
    *observed* reliability instead of inventing a schedule to compare against.
-2. **`route_id` is a direction, not a route.** Ids come in (odd, odd+1) pairs; 77.3% have such a
+2. **`route_id` is a direction, not a route.** Ids come in (odd, odd+1) pairs; 77.6% have such a
    sibling, and a pair's trips run the same corridor in opposite directions. Reporting per `route_id`
    would have double-counted every route in Delhi.
-3. **The `speed` field is backwards.** It correlates **−0.60** with the speed implied by consecutive
+3. **The `speed` field is backwards.** It correlates **−0.50** with the speed implied by consecutive
    positions, and claims buses are fastest during the evening peak. Every speed here is derived from
    positions; the feed's own field is kept but never used.
 
@@ -70,13 +70,17 @@ The feed gives positions but no route shapes and no stops, so both are derived f
   trip is avoided on purpose: some trip ids are never closed and wander off to a depot.
 - The fit is scored as the median distance from other trips' fixes to that line, **measured only
   inside the reference's extent** — a trip running past either end is longer, not wrong.
-- **980 of 1,226 route directions came out clean: median fix-to-path distance 10.9 m, with 97% of
-  fixes within 150 m.** About 21,000 km of route geometry, from GPS alone. The rest are marked `low`
+- **986 of 1,232 route directions came out clean: median fix-to-path distance 11.7 m, with 95% of
+  fixes within 150 m.** About 21,300 km of route geometry, from GPS alone. The rest are marked `low`
   and excluded rather than guessed at.
+- **Where a path passes close to itself, the reference points are flagged and dropped.** A loop or an
+  out-and-back makes projection ambiguous: the same spot maps to two distances along the route. Those
+  points are found from the geometry alone, before any position is projected — 6.5% of them.
 - **The interpolation was held to account by dropping fixes.** Recomputing crossing times from
-  every second fix and comparing with the full-density answer gives a **median error of 2.4 s**, with
-  **96.6% within 30 s**, over 39,608 crossings. A 1.4% tail sits where a route path passes close to
-  itself and projection is ambiguous: [docs/validation.md](docs/validation.md).
+  every second fix and comparing with the full-density answer gives a **median error of 2.3 s**, with
+  **96.4% within 30 s**, over 41,500 crossings. The flag above accounts for **68% of the error tail**:
+  on the crossings the pipeline keeps, mean error falls from 9.4 s to 5.9 s and the share off by over
+  a minute from 1.49% to 0.53% ([docs/validation.md](docs/validation.md)).
 - Reference points every 500 m then stand in for stops. When static GTFS arrives, real stops project
   onto the same lines and nothing downstream changes.
 
@@ -130,16 +134,16 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 
 | Phase | | |
 |---|---|---|
-| 0 | Feed access, recorder, profiling | ✅ 3.49M fixes, profile written |
+| 0 | Feed access, recorder, profiling | ✅ 3.64M fixes, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 980 paths, 576,818 crossings, 23 dbt nodes green, interpolation median error 2.4 s |
-| 4 | Airflow + Prometheus/Grafana | ⏳ |
+| 3 | Route geometry, crossings, dbt marts | ✅ 986 paths, 588,431 crossings, 24 dbt nodes green, interpolation median error 2.3 s |
+| 4 | Airflow + Prometheus/Grafana | Prometheus + Grafana ✅, Airflow ⏳ |
 | 5 | Streamlit + findings | ✅ app and [findings](docs/findings.md); weekly auto-report ⏳ |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
 
 Not done yet, and listed so nothing here overstates itself: no Postgres live-state sink, no
-orchestration, no observability stack, no load test, and **no ground-truth validation** — the interpolation has
+orchestration, no load test, and **no ground-truth validation** — the interpolation has
 been checked against itself ([docs/validation.md](docs/validation.md)), but nobody has yet stood at
 a bus stop with a notebook to check the inferred arrivals against reality, and that is the one check
 that would catch an error the method and the feed share.

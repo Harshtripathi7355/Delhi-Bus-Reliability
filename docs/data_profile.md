@@ -5,27 +5,28 @@ Findings from profiling the recorded feed. Generated tables live in
 (trips and routes); rerun them with `python -m analytics.profile_rt` and
 `python -m analytics.profile_trips`. This page is the reading of those numbers.
 
-**Data behind this page:** 2026-12-14, about 12 hours (09:00–21:00 UTC / 14:30–02:30 IST), recorded
-by the laptop recorder and a Claude cloud session, merged and deduped into the silver layer:
-**3,494,328 distinct GPS fixes**, 6,195 vehicles, 2,421 route ids, 48,919 trips.
+**Data behind this page:** 18 hours of feed in two stretches — 2026-12-14 15:07–02:30 IST (laptop
+recorder plus a Claude cloud session) and 2026-12-17 00:37–05:30 IST (laptop) — merged and deduped
+into the silver layer: **3,637,375 distinct GPS fixes**, 6,249 vehicles, 2,448 route ids,
+51,599 trips. The daytime hours come from the first stretch only.
 
 ---
 
 ## 1. The feed carries no schedule. This is the finding that shapes the project.
 
 Every trip in the feed has `schedule_relationship = ADDED` — 100% of rows, with no exceptions
-across 48,919 trips. In GTFS-Realtime, `ADDED` means "this trip is not in the static schedule".
+across all 51,599 trips. In GTFS-Realtime, `ADDED` means "this trip is not in the static schedule".
 
 The `start_time` field looks like a planned departure, but it is not. Comparing each trip's
 `start_time` with the moment the trip was first seen in the feed:
 
 | p5 | p25 | p50 | p75 | p95 | within 1 min |
 |---|---|---|---|---|---|
-| −120 s | −21 s | **−13 s** | +19 s | +1,817 s | **72.6%** |
+| −131 s | −22 s | **−14 s** | +17 s | +1,953 s | **71.1%** |
 
 A planned time would sit minutes or hours before the bus appears. A median of 13 seconds means
 the trip record is **created as the bus starts moving**. `start_time` is an observation, not a plan.
-(The p95 of +1,817 s is an artefact of recording: trips already running when recording began are
+(The p95 of +1,953 s is an artefact of recording: trips already running when recording began are
 first seen late.)
 
 **Consequence.** These metrics **cannot** be computed from the realtime feed alone, because each
@@ -49,13 +50,14 @@ still worth getting, but it is no longer a blocker for the headline product.
 
 ## 2. `route_id` is a direction, and ids come in pairs
 
-Route ids are numeric and come in **(odd, odd+1) sibling pairs**: 77.3% of the 2,418 numeric route
+Route ids are numeric and come in **(odd, odd+1) sibling pairs**: 77.6% of the 2,444 numeric route
 ids have such a sibling. A sibling pair is the **two directions of one physical route**.
 
 Evidence: for the ten busiest pairs, the average start-to-end displacement of a trip points the
 **opposite way on both latitude and longitude** for the two ids, and the two corridors' midpoints
-sit 0.2–3.9 km apart — the same corridor, travelled in reverse. For example route 2203 averages
-+0.095° latitude and +0.097° longitude per trip while 2204 averages −0.089° and −0.098°.
+sit 0.1–4.2 km apart — the same corridor, travelled in reverse. For example route 2203 averages
++0.095° latitude and +0.097° longitude per trip while 2204 averages −0.089° and −0.098°. Across all
+401 pairs with enough trips to compare, 76.3% are opposed on both axes and 92.3% on at least one.
 
 A vehicle's day confirms it. One bus ran:
 
@@ -70,29 +72,30 @@ Out and back, out and back. So a bus reporting "3.77 route ids a day" (the avera
 serving **two physical routes**, not four.
 
 **Consequence.** The report card should group by physical route `(route_id + 1) / 2` and keep
-direction `route_id % 2` as the second dimension. Reporting 2,421 "routes" would double-count.
+direction `route_id % 2` as the second dimension. Reporting 2,448 "routes" would double-count.
 
 ## 3. The `speed` field is unusable: it moves opposite to reality
 
 The GTFS-RT spec says `speed` is metres per second. Taken that way the feed's median works out to
-about 21 km/h, which looks plausible — but it is wrong, and the direction of the error gives it away.
+about 20 km/h, which looks plausible — but it is wrong, and the direction of the error gives it away.
 
 Bucketing fixes by the speed **implied by consecutive positions** (distance over time, the ground
 truth) and looking at what the feed reported for those same fixes:
 
 | real speed (km/h) | feed's `speed` (m/s) |
 |---|---|
-| 0.4 | 15.95 |
-| 2.2 | 15.22 |
-| 7.3 | 11.31 |
-| 14.9 | 8.02 |
-| 24.5 | 5.43 |
-| 35.9 | 3.40 |
-| 58.3 | 2.45 |
+| 0.1 | 13.41 |
+| 0.8 | 16.54 |
+| 2.7 | 14.86 |
+| 8.2 | 10.91 |
+| 16.0 | 7.68 |
+| 24.5 | 5.45 |
+| 36.1 | 3.39 |
 
-Perfectly monotonic, and **backwards**: the faster the bus is really moving, the lower the number
-the feed reports. Correlation with real movement is **−0.60** (−0.57 against the next step too, so it
-is not an off-by-one in time). It is not a constant per trip either (93% of values within a trip are
+Monotonic above walking pace, and **backwards**: the faster the bus is really moving, the lower the
+number the feed reports. Only the bottom bucket breaks the run, and it is almost all parked buses,
+for which the feed reports a flat zero. Correlation with real movement is **−0.50** across the whole
+recording. It is not a constant per trip either (93% of values within a trip are
 distinct), so it is not a trip-level average.
 
 The hourly view makes the consequence obvious:
@@ -102,7 +105,7 @@ The hourly view makes the consequence obvious:
 | 15:00 | 35.3 km/h | 12.3 km/h |
 | 17:00 | 39.0 | 9.3 |
 | **18:00** | **42.9** | **6.7** |
-| 19:00 | 44.3 | 6.7 |
+| 19:00 | 44.2 | 6.8 |
 | 22:00 | 26.6 | 15.5 |
 
 The derived figures are exactly what Delhi looks like: buses crawling at about 7 km/h through the
@@ -111,7 +114,7 @@ at 19:00, at 44 km/h, which no Delhi bus does in peak traffic.
 
 **Consequence.** `speed_mps` is kept in the data but never used in a metric. All speed and journey
 time comes from consecutive positions. The one thing the field gets right is zero: it reports 0 for
-parked buses, which is why 5.1% of fixes are exactly zero.
+parked buses, which is why 7.8% of fixes are exactly zero.
 
 ## 4. A vehicle in the feed is not a bus in service
 
@@ -119,29 +122,31 @@ At night most vehicles in the feed are parked but still transmitting:
 
 | IST hour | vehicle-hours | share that moved < 500 m | median km in the hour |
 |---|---|---|---|
-| 00:00 | 741 | 57.8% | 0.20 |
-| 01:00 | 533 | 80.1% | 0.05 |
-| 02:00 | 444 | 84.9% | 0.01 |
-| 18:00 | 4,720 | 0.4% | 11.13 |
+| 00:00 | 2,031 | 78.1% | 0.04 |
+| 01:00 | 1,872 | 89.6% | 0.01 |
+| 02:00 | 1,623 | 91.4% | 0.00 |
+| 18:00 | 5,650 | 4.2% | 10.68 |
 
-So "3,600 buses in the feed" is not "3,600 buses running". Counting service needs a movement filter,
-not a presence count. By day the feed is clean: at 18:00 only 0.4% of vehicle-hours are stationary.
+So "5,500 buses in the feed" is not "5,500 buses running". Counting service needs a movement filter,
+not a presence count. By day the feed is clean: at 18:00 only 4.2% of vehicle-hours are stationary,
+and the median bus covers 10.7 km in the hour.
 
 Buses in service peak at about **5,665 distinct vehicles** in the 19:00 IST hour and fall to a few
 hundred after midnight.
 
 ## 5. Feed mechanics worth knowing
 
-- **Each GPS fix is sent about 1.84 times.** The feed refreshes every ~25 s but a bus reports every
-  ~33 s, so the same `(vehicle_id, vehicle_ts)` reappears. Deduping on that pair removes about 45%
-  of raw rows and is the first thing the silver layer does.
-- **A trip belongs to exactly one vehicle.** Across 48,654 trips, the maximum vehicles per trip is 1.
-- **Median trip span is 28 minutes**, p90 is 120 minutes. The longest is 683 minutes, which is not a
+- **Each GPS fix is sent about 1.5 times.** The feed refreshes every ~24 s but a bus reports every
+  ~33 s, so the same `(vehicle_id, vehicle_ts)` reappears. Deduping on that pair removes 32% of raw
+  rows and is the first thing the silver layer does. The rate is not constant: 1.4x by day and 2.4x
+  overnight, because a parked bus keeps retransmitting one fix for as long as it stands still.
+- **A trip belongs to exactly one vehicle.** Across 51,301 trips, the maximum vehicles per trip is 1.
+- **Median trip span is 28 minutes**, p90 is 122 minutes. The longest is 683 minutes, which is not a
   real trip: some trip ids are never closed. Trips need a sanity cap before being used.
-- **Data quality is good.** Of 3.49M fixes only 0.255% are rejected: 5,128 stale (fix older than
-  5 minutes), 1,701 outside the NCR box, 1,416 GPS jumps (implied speed over 120 km/h) and 670 with
+- **Data quality is good.** Of 3.64M fixes only 0.292% are rejected: 6,801 stale (fix older than
+  5 minutes), 1,701 outside the NCR box, 1,431 GPS jumps (implied speed over 120 km/h) and 676 with
   a vehicle timestamp in the future. No zero coordinates and no duplicate vehicles within a snapshot.
-- **Feed latency is low.** `feed_ts − vehicle_ts` is 13 s at p50 and 73 s at p90.
+- **Feed latency is low.** `feed_ts − vehicle_ts` is 13 s at p50 and 33 s at p90.
 - **Only cluster buses.** The portal says DTC buses are coming "soon", so coverage is partial. Vehicle
   registrations are overwhelmingly `DL1PD*` and `DL51*` series.
 

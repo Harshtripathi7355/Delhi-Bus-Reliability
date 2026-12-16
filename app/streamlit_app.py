@@ -237,7 +237,9 @@ turned into reliability metrics:
 1. **Route paths are derived from the buses themselves.** The feed ships no `shapes.txt`, so each
    route's path is built from observed trajectories, and a route whose trips disagree is excluded.
 2. **Reference points every 500 m** stand in for bus stops, which the feed does not carry. The time
-   a bus passed each point is interpolated between its two surrounding GPS fixes.
+   a bus passed each point is interpolated between its two surrounding GPS fixes. Points where the
+   route path passes close to itself are dropped: a position there cannot be placed on one strand
+   or the other.
 3. **Headway** is the gap between one bus and the next at the same point.
 4. **What you actually wait** is Average Wait Time, `sum(h²) / (2 × sum(h))`, for a passenger
    arriving at a random moment.
@@ -255,7 +257,7 @@ turned into reliability metrics:
   or protest can move these numbers.
 
 The feed's own `speed` field is ignored: it moves opposite to how fast buses are really going
-(correlation −0.60 against speed derived from positions), so every speed here comes from positions.
+(correlation −0.50 against speed derived from positions), so every speed here comes from positions.
 
 Full write-up: `docs/data_profile.md` in the repository.
 """)

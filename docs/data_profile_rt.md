@@ -4,21 +4,23 @@
 
 | snapshots | position_rows | first_ist | last_ist | hours_spanned | vehicles | routes | trips |
 |---|---|---|---|---|---|---|---|
-| 1,022 | 2,785,495 | 2026-12-14 15:07:04 | 2026-12-17 00:41:10 | 57.57 | 6,177 | 2,363 | 37,265 |
+| 1,633 | 3,134,111 | 2026-12-14 15:07:04 | 2026-12-17 04:45:08 | 61.63 | 6,235 | 2,394 | 39,952 |
 
 ## Feed refresh interval (s between consecutive snapshots)
 
 | min | p50 | p90 | max | gaps_over_2min |
 |---|---|---|---|---|
-| 23 | 25.00 | 31.00 | 166,084 | 5 |
+| 23 | 24.00 | 30.00 | 166,084 | 5 |
 
 ## Vehicles per snapshot, by IST hour
 
 | ist_hour | snapshots | min_vehicles | avg_vehicles | max_vehicles |
 |---|---|---|---|---|
-| 0 | 160 | 214 | 658.00 | 791 |
-| 1 | 149 | 558 | 575.00 | 592 |
-| 2 | 71 | 556 | 572.00 | 583 |
+| 0 | 207 | 214 | 643.00 | 791 |
+| 1 | 299 | 211 | 568.00 | 592 |
+| 2 | 221 | 546 | 568.00 | 593 |
+| 3 | 151 | 535 | 559.00 | 590 |
+| 4 | 113 | 313 | 593.00 | 705 |
 | 15 | 114 | 3,615 | 3,772.00 | 4,002 |
 | 16 | 126 | 4,007 | 4,404.00 | 4,786 |
 | 17 | 102 | 3,046 | 5,045.00 | 5,250 |
@@ -37,57 +39,57 @@
 
 | rows | pct_zero_or_null | pct_outside_ncr | dup_vehicle_in_same_snapshot | pct_repeated_fix | pct_stale_over_5min | pct_vehicle_ts_in_future |
 |---|---|---|---|---|---|---|
-| 2,785,495 | 0.00 | 0.04 | 0 | 28.77 | 2.24 | 0.01 |
+| 3,134,111 | 0.00 | 0.04 | 0 | 32.13 | 2.69 | 0.01 |
 
 ## Latency: feed_ts − vehicle_ts (s), distinct fixes only
 
 | p50 | p90 | p99 | max |
 |---|---|---|---|
-| 13.00 | 34.00 | 151.00 | 897 |
+| 13.00 | 56.00 | 180.00 | 897 |
 
 ## Per-vehicle reporting interval (s between distinct GPS fixes)
 
 | p10 | p50 | p90 | p99 | pct_gaps_over_5min |
 |---|---|---|---|---|
-| 22.00 | 33.00 | 60.00 | 360.00 | 1.04 |
+| 22.00 | 33.00 | 60.00 | 462.00 | 1.08 |
 
 ## Speed (m/s per the GTFS-RT spec)
 
 | pct_zero | p50 | p90 | p99 | max | rows_over_100kmph |
 |---|---|---|---|---|---|
-| 20.60 | 6.94 | 19.05 | 31.18 | 55.28 | 50,127 |
+| 28.00 | 5.69 | 18.52 | 30.61 | 55.28 | 51,248 |
 
 ## Trip descriptors
 
 | schedule_relationship | rows | pct_tripid_is_route_hh_mm_n | pct_tripid_hhmm_eq_start_time |
 |---|---|---|---|
-| ADDED | 2,785,495 | 100.00 | 80.93 |
+| ADDED | 3,134,111 | 100.00 | 76.69 |
 
 ## Vehicle registration prefixes (top 10)
 
 | prefix | vehicles |
 |---|---|
-| DL51EV | 1,144 |
-| DL1PD5 | 858 |
-| DL1PD8 | 793 |
+| DL51EV | 1,156 |
+| DL1PD5 | 861 |
+| DL1PD8 | 800 |
 | DL1PD4 | 725 |
-| DL1PD7 | 710 |
-| DL1PD9 | 706 |
-| DL51GD | 650 |
-| DL1PD6 | 411 |
-| DL1PE0 | 180 |
+| DL1PD7 | 720 |
+| DL1PD9 | 718 |
+| DL51GD | 653 |
+| DL1PD6 | 417 |
+| DL1PE0 | 185 |
 
 ## Busiest routes (distinct vehicles seen)
 
 | route_id | vehicles | trips |
 |---|---|---|
-| 3475 | 86 | 126 |
-| 2229 | 85 | 106 |
-| 3691 | 82 | 147 |
+| 3475 | 96 | 140 |
+| 3691 | 94 | 175 |
+| 2229 | 89 | 115 |
+| 641 | 84 | 166 |
+| 2232 | 82 | 93 |
 | 3476 | 81 | 106 |
-| 641 | 79 | 151 |
-| 2232 | 74 | 83 |
-| 3677 | 63 | 74 |
+| 3677 | 69 | 82 |
+| 4119 | 64 | 79 |
+| 1530 | 64 | 112 |
 | 642 | 62 | 79 |
-| 4119 | 61 | 69 |
-| 3147 | 59 | 68 |
