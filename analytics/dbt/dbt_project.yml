@@ -3,7 +3,6 @@ version: "1.0"
 config-version: 2
 profile: dilli_bus_pulse
 model-paths: ["models"]
-target-path: "../../data/dbt_target"
 clean-targets: ["../../data/dbt_target"]
 models:
   dilli_bus_pulse:

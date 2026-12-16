@@ -13,7 +13,8 @@ models:
         description: route_id % 2. The odd id of a pair is direction 1.
         tests:
           - not_null
-          - accepted_values: {values: [0, 1]}
+          - accepted_values:
+              arguments: {values: [0, 1]}
       - name: ref_point_m
         description: Distance of the point from the start of the route path, in metres.
         tests: [not_null]
@@ -23,10 +24,12 @@ models:
           medium at most 5 min, low beyond that.
         tests:
           - not_null
-          - accepted_values: {values: ['high', 'medium', 'low']}
+          - accepted_values:
+              arguments: {values: ['high', 'medium', 'low']}
       - name: time_band
         tests:
-          - accepted_values: {values: ['early', 'am_peak', 'midday', 'pm_peak', 'night']}
+          - accepted_values:
+              arguments: {values: ['early', 'am_peak', 'midday', 'pm_peak', 'night']}
 
   - name: fct_headways
     description: >
@@ -37,7 +40,8 @@ models:
       - name: headway_s
         tests:
           - not_null
-          - dbt_utils.accepted_range: {min_value: 10, max_value: 7200, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 10, max_value: 7200, inclusive: true}
       - name: vehicle_id
         tests: [not_null]
 
@@ -48,14 +52,16 @@ models:
         description: sum(h^2) / (2 sum(h)) in minutes. Not Excess Wait Time, which needs a schedule.
         tests:
           - not_null
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 240}
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 240}
       - name: median_headway_min
         tests: [not_null]
     tests:
       # AWT can never be below half the mean headway, and equals it only when every headway
       # is identical. A violation means the formula or the inputs are wrong.
       - dbt_utils.expression_is_true:
-          expression: "awt_min >= mean_headway_min / 2 - 0.01"
+          arguments:
+            expression: "awt_min >= mean_headway_min / 2 - 0.01"
 
   - name: mart_route_reliability
     description: >
@@ -65,13 +71,17 @@ models:
       - name: reliability_score
         tests:
           - not_null
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 100, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100, inclusive: true}
       - name: bunching_pct
         tests:
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 100, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100, inclusive: true}
       - name: gap_pct
         tests:
-          - dbt_utils.accepted_range: {min_value: 0, max_value: 100, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100, inclusive: true}
       - name: points_measured
         tests:
-          - dbt_utils.accepted_range: {min_value: 1, inclusive: true}
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, inclusive: true}

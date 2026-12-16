@@ -1,0 +1,6 @@
+# dbt lives in its own environment: dbt-core pulls protobuf 4.x, while
+# gtfs-realtime-bindings needs protobuf 7.x, and the two cannot be resolved together.
+# duckdb is pinned to the same major version the rest of the project uses, so both
+# read and write the same warehouse file.
+dbt-duckdb>=1.9,<2
+duckdb>=1.3,<2

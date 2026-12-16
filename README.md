@@ -80,7 +80,8 @@ The feed gives positions but no route shapes and no stops, so both are derived f
 
 ```powershell
 uv sync
-copy .env.example .env         # then put your DTS_API_KEY in .env
+powershell -File scripts\setup_dbt.ps1     # dbt gets its own venv, see below
+copy .env.example .env                     # then put your DTS_API_KEY in .env
 
 # record
 uv run python -m ingest.recorder --max-polls 3        # quick check
@@ -96,7 +97,7 @@ uv run python -m ingest.to_parquet                    # raw   -> bronze
 uv run python -m analytics.silver                     # bronze -> silver
 uv run python -m analytics.route_geometry             # route paths from GPS
 uv run python -m analytics.crossings                  # linear referencing
-cd analytics\dbt; uv run dbt build --profiles-dir .    # headways, wait time, report card
+scripts\run_dbt.ps1 build                              # headways, wait time, report card
 
 # look at it
 uv run streamlit run app\streamlit_app.py
@@ -121,6 +122,14 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 Not done yet, and listed so nothing here overstates itself: no Postgres live-state sink, no
 orchestration, no observability stack, no load test, and **no ground-truth validation** — nobody has
 yet stood at a bus stop with a notebook to check the inferred arrivals against reality.
+
+### Why dbt has its own environment
+
+`dbt-core` and `gtfs-realtime-bindings` cannot be installed together: the GTFS bindings need
+protobuf 7, and dbt needs protobuf 6 or older. Forcing them into one environment pulled dbt back to
+1.7.9, which then crashed on Linux while writing its own log event. So dbt lives in `.venv-dbt` with
+a current `dbt-core`, created by `scripts/setup_dbt.ps1` (or `.sh`), and `duckdb` is pinned to the
+same major version on both sides so they read the same warehouse file.
 
 ## Data source and limits
 

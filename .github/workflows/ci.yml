@@ -31,12 +31,18 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
-      - name: dbt models parse and compile
+      # dbt has its own environment: dbt-core and gtfs-realtime-bindings need different
+      # major versions of protobuf. See scripts/setup_dbt.sh.
+      - name: Set up dbt
+        run: bash scripts/setup_dbt.sh
+
+      - name: dbt parses and the models compile
         working-directory: analytics/dbt
+        env:
+          DBT_TARGET_PATH: ../../data/dbt_target
         run: |
-          uv run dbt deps --profiles-dir .
-          uv run dbt parse --profiles-dir .
-          uv run dbt compile --profiles-dir . --vars '{"crossings_path": "/dev/null"}' || true
+          ../../.venv-dbt/bin/dbt parse --profiles-dir .
+          ../../.venv-dbt/bin/dbt compile --profiles-dir .
 
   compose:
     runs-on: ubuntu-latest

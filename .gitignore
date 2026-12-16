@@ -18,3 +18,5 @@ Delhi_Bus_Reliability_Plan.md
 # spark / streaming output
 /data/silver_stream/
 /data/checkpoints/
+/.venv-dbt/
+/analytics/dbt/package-lock.yml
