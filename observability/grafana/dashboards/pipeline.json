@@ -1,0 +1,101 @@
+{
+  "uid": "dbp-pipeline",
+  "title": "Dilli Bus Pulse - ingestion",
+  "tags": ["dilli-bus-pulse"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Seconds since last successful poll",
+      "gridPos": {"h": 5, "w": 6, "x": 0, "y": 0},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "green", "value": null},
+            {"color": "orange", "value": 60},
+            {"color": "red", "value": 300}
+          ]}
+        }
+      },
+      "targets": [{"expr": "time() - dbp_last_successful_poll_timestamp_seconds", "legendFormat": "{{component}}"}]
+    },
+    {
+      "type": "stat",
+      "title": "Feed age",
+      "description": "How old the feed header timestamp is. The feed itself updates every ~20-30s.",
+      "gridPos": {"h": 5, "w": 6, "x": 6, "y": 0},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "green", "value": null},
+            {"color": "orange", "value": 120},
+            {"color": "red", "value": 300}
+          ]}
+        }
+      },
+      "targets": [{"expr": "dbp_feed_age_seconds", "legendFormat": "{{component}}"}]
+    },
+    {
+      "type": "stat",
+      "title": "Vehicles in feed",
+      "description": "Peaks around 3,600 in the day and falls to a few hundred overnight.",
+      "gridPos": {"h": 5, "w": 6, "x": 12, "y": 0},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {"mode": "absolute", "steps": [
+            {"color": "red", "value": null},
+            {"color": "orange", "value": 200},
+            {"color": "green", "value": 600}
+          ]}
+        }
+      },
+      "targets": [{"expr": "dbp_feed_entities", "legendFormat": "{{component}}"}]
+    },
+    {
+      "type": "stat",
+      "title": "Snapshot size",
+      "gridPos": {"h": 5, "w": 6, "x": 18, "y": 0},
+      "fieldConfig": {"defaults": {"unit": "bytes"}},
+      "targets": [{"expr": "dbp_snapshot_bytes", "legendFormat": "{{component}}"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Poll outcomes per second",
+      "description": "unchanged means the feed header had not moved since the last poll, so nothing was written.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 5},
+      "fieldConfig": {"defaults": {"unit": "ops", "custom": {"fillOpacity": 15, "stacking": {"mode": "normal"}}}},
+      "targets": [{"expr": "sum by (status) (rate(dbp_polls_total[5m]))", "legendFormat": "{{status}}"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Vehicles in feed over time",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 5},
+      "fieldConfig": {"defaults": {"unit": "short", "custom": {"fillOpacity": 10}}},
+      "targets": [{"expr": "dbp_feed_entities", "legendFormat": "{{component}}"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Snapshots written and records produced per second",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 13},
+      "fieldConfig": {"defaults": {"unit": "ops", "custom": {"fillOpacity": 10}}},
+      "targets": [
+        {"expr": "rate(dbp_snapshots_written_total[5m])", "legendFormat": "snapshots"},
+        {"expr": "rate(dbp_records_produced_total[5m])", "legendFormat": "records to Kafka"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Kafka: records in per second, by topic",
+      "description": "From Redpanda's own metrics, so it is independent of the producer's counters.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 13},
+      "fieldConfig": {"defaults": {"unit": "ops", "custom": {"fillOpacity": 10}}},
+      "targets": [{"expr": "sum by (redpanda_topic) (rate(redpanda_kafka_records_produced_total[5m]))", "legendFormat": "{{redpanda_topic}}"}]
+    }
+  ]
+}

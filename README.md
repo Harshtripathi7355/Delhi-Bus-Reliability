@@ -105,7 +105,22 @@ scripts\run_dbt.ps1 build                              # headways, wait time, re
 
 # look at it
 uv run streamlit run app\streamlit_app.py
+
+# watch it
+docker compose --profile observability up -d          # Prometheus :9090, Grafana :3000
 ```
+
+### Watching it run
+
+The recorder serves Prometheus metrics on `:9108` (the poller on `:9109`): polls by outcome, feed
+age, vehicle count, snapshot size, records produced. `docker compose --profile observability up -d`
+brings up Prometheus and Grafana with one dashboard already provisioned, at
+<http://localhost:3000/d/dbp-pipeline> — no login. Four alert rules are loaded: a silent feed, a
+stale feed, a collapsed vehicle count and sustained poll errors. Prometheus also scrapes Redpanda,
+whose own per-topic produce counters are an independent check on the producer's.
+
+The poller target reads as down unless the Kafka sink is running; that is expected, it is started
+on demand.
 
 Recording for days on a laptop is awkward, so [docs/CLOUD_RECORDING.md](docs/CLOUD_RECORDING.md) runs
 the recorder in a Claude Code cloud session and pushes one Parquet per hour to the

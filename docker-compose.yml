@@ -1,5 +1,5 @@
 # Phase 1 stack, sized for a 16 GB laptop: Redpanda is capped at 1 core / 1 GB.
-# More services (MinIO, Postgres, Prometheus, Grafana, Airflow) are added in later phases,
+# More services (MinIO, Postgres, Airflow) are added in later phases,
 # each behind a profile so only what a step needs is running.
 name: dilli-bus-pulse
 
@@ -87,6 +87,50 @@ services:
     command: ["/work/stream/process_positions.py", "--once"]
     mem_limit: 2500m
 
+  # Observability, started on demand:
+  #   docker compose --profile observability up -d
+  # Prometheus scrapes Redpanda inside the stack and the recorder/poller on the host, which
+  # publish on 9108/9109 when started with --metrics-port. Grafana is on :3000 (anonymous,
+  # no login) with the ingestion dashboard already provisioned.
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.1.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # needed on Linux; a no-op on Docker Desktop
+    ports:
+      - "9090:9090"
+    mem_limit: 500m
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:11.5.1
+    depends_on: [prometheus]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_DEFAULT_THEME: light
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    mem_limit: 400m
+
 volumes:
   redpanda-data:
   ivy-cache:
+  prometheus-data:
+  grafana-data:

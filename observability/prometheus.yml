@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Redpanda's Prometheus-shaped metrics are on /public_metrics. The default /metrics
+  # serves the internal seastar set instead (vectorized_*, ~7,000 lines), which is not what
+  # the dashboard queries.
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets: ["redpanda:9644"]
+
+  # The recorder and the poller run on the host, not in the stack.
+  - job_name: ingest
+    static_configs:
+      - targets: ["host.docker.internal:9108"]
+        labels: {component: recorder}
+      - targets: ["host.docker.internal:9109"]
+        labels: {component: poller}

@@ -27,6 +27,7 @@ import httpx
 from dotenv import load_dotenv
 from google.transit import gtfs_realtime_pb2
 
+from ingest import metrics
 from ingest.feed import FeedConfig, FeedError, decode, fetch_raw
 
 log = logging.getLogger("recorder")
@@ -86,12 +87,20 @@ class Recorder:
         raw = fetch_raw(client, self.cfg)
         msg = decode(raw)
         feed_ts = int(msg.header.timestamp)
+        metrics.LAST_POLL.set(time.time())
+        metrics.FEED_TS.set(feed_ts)
+        metrics.FEED_AGE.set(max(0.0, time.time() - feed_ts))
+        metrics.ENTITIES.set(len(msg.entity))
+        metrics.SNAPSHOT_BYTES.set(len(raw))
         if feed_ts == self.last_feed_ts:
             self.stats["unchanged"] += 1
+            metrics.POLLS.labels("unchanged").inc()
             return
         path = write_snapshot(self.raw_dir, feed_ts, raw)
         self.last_feed_ts = feed_ts
         self.stats["written"] += 1
+        metrics.POLLS.labels("ok").inc()
+        metrics.SNAPSHOTS.inc()
         log.info("wrote %s entities=%d bytes=%d", path.name, len(msg.entity), len(raw))
         if self.on_snapshot is not None:
             self.on_snapshot(msg, path)
@@ -107,6 +116,7 @@ class Recorder:
                 except (httpx.HTTPError, FeedError) as exc:
                     self.failures += 1
                     self.stats["errors"] += 1
+                    metrics.POLLS.labels("error").inc()
                     log.warning("poll failed (%d in a row): %s", self.failures, exc)
                     self.heartbeat("error", error=str(exc)[:300])
                 wait = max(self.interval_s - (time.monotonic() - started), backoff_s(self.failures))
@@ -125,6 +135,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--interval", type=float, default=float(os.environ.get("POLL_INTERVAL_S", 30)))
     ap.add_argument("--max-polls", type=int, default=None)
     ap.add_argument("--log-file", default=None)
+    ap.add_argument("--metrics-port", type=int, default=None,
+                    help="serve Prometheus metrics on this port")
     args = ap.parse_args(argv)
 
     handlers: list[logging.Handler] = [logging.StreamHandler()]
@@ -135,6 +147,8 @@ def main(argv: list[str] | None = None) -> None:
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
+    if args.metrics_port:
+        metrics.serve(args.metrics_port)
     rec = Recorder(FeedConfig.from_env(), Path(args.raw_dir), args.interval)
     signal.signal(signal.SIGINT, rec.stop)
     signal.signal(signal.SIGTERM, rec.stop)

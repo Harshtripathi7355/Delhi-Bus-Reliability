@@ -1,0 +1,33 @@
+groups:
+  - name: ingestion
+    rules:
+      # One alert covers a silent feed, a crashed poller and a hung HTTP call alike.
+      - alert: FeedSilent
+        expr: time() - dbp_last_successful_poll_timestamp_seconds > 300
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "No successful feed poll for over 5 minutes ({{ $labels.component }})"
+
+      # The poll can succeed while the feed itself goes stale upstream.
+      - alert: FeedStale
+        expr: dbp_feed_age_seconds > 300
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Feed header is over 5 minutes old"
+
+      # Nights are genuinely quiet, so this is deliberately well under the ~600 night floor.
+      - alert: VehicleCountCollapsed
+        expr: dbp_feed_entities < 200
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Fewer than 200 vehicles in the feed"
+
+      - alert: PollErrorsSustained
+        expr: rate(dbp_polls_total{status="error"}[5m]) > 0.1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Feed polls are failing repeatedly"
