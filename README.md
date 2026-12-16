@@ -1,67 +1,134 @@
 # dilli-bus-pulse: Delhi Bus Reliability Tracker
 
-This project is a streaming pipeline that reads Delhi's live bus GPS feed (GTFS-Realtime) and turns it into a
-**reliability report card for every route**. For each route it measures real wait times (Excess Wait Time),
-how often buses bunch together, and how many scheduled trips never appear on GPS.
+Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes what that says about
+**how long you actually wait**. This project records the live feed, reconstructs where each bus went,
+and scores every route on the wait it really delivers.
 
-> Work in progress. **Phase 0 (data access and recording) is done.**
+> **The headline:** across **682 routes** and **451,390 measured gaps between buses**, a passenger
+> waits **1.66× longer** than the same buses evenly spaced would require. **11.2%** of gaps are under
+> two minutes — buses arriving in pairs — while **26.6%** are over half an hour.
+>
+> Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
 
-## Status
+## Three things the feed turned out to be hiding
 
-| Phase | What | State |
-|---|---|---|
-| 0 | Feed access, raw recorder, profiling | ✅ 18 h recorded (laptop + cloud) |
-| 1 | Kafka (Redpanda) ingestion + replay | ✅ verified end to end |
-| 2 | Spark Structured Streaming (clean, dedupe, enrich, live state) | ⏳ |
-| 3 | Arrival inference (linear referencing) + dbt reliability marts | ⏳ |
-| 4 | Airflow + Prometheus/Grafana observability | ⏳ |
-| 5 | Streamlit live map + route report cards | ⏳ |
-| 6 | Load and chaos tests, CI, deploy | ⏳ |
+Profiling came before the pipeline, and it changed the design three times
+([docs/data_profile.md](docs/data_profile.md)):
 
-## Data source
+1. **There is no timetable.** Every trip is `schedule_relationship = ADDED`, and `start_time` is
+   written as the bus starts moving (median 13 s before its first sighting). So Excess Wait Time,
+   on-time performance and "ghost trips" are not computable from this feed, and the project measures
+   *observed* reliability instead of inventing a schedule to compare against.
+2. **`route_id` is a direction, not a route.** Ids come in (odd, odd+1) pairs; 77.3% have such a
+   sibling, and a pair's trips run the same corridor in opposite directions. Reporting per `route_id`
+   would have double-counted every route in Delhi.
+3. **The `speed` field is backwards.** It correlates **−0.60** with the speed implied by consecutive
+   positions, and claims buses are fastest during the evening peak. Every speed here is derived from
+   positions; the feed's own field is kept but never used.
 
-The data comes from the **Delhi Transport Stack**, the open transit data platform of the Transport Dept, GNCTD
-(`delhi.transportstack.in`). The dataset is *Delhi Buses: GTFS-RT feed (DTC / DoT)*.
+## How it works
 
-- Endpoint: `https://dts-backend.transportstack.in/api/dataset/otd/get-file?agency=delhi-buses&category=realtime_gtfs&filename=VehiclePositions.pb`
-- Auth: an **`x-api-key` header**. The key is free after registering on the portal. Older OTD docs used `?key=`, which no longer works.
-- On 2026-12-14 the feed refreshed about every 25 s and carried about 3,600 vehicles on about 1,330 routes. Each snapshot is about 395 KB of protobuf, or about 130 KB gzipped.
+```
+GTFS-RT feed ──poll 15s──> raw .pb.gz archive ──> bronze Parquet (per UTC hour)
+      │                                                      │
+      └──> Kafka (Redpanda) ──> Spark Structured Streaming    ├──> silver: deduped + cleaned fixes
+                 │                  watermarked dedupe        │         (DuckDB, batch tier)
+                 │                  stateful GPS checks       │
+                 └── DLQ <──────────  rejects + reason        ▼
+                                                      route geometry  (paths from GPS alone)
+                                                              ▼
+                                                      crossings  (linear referencing)
+                                                              ▼
+                                                      dbt: headways → wait time → report card
+                                                              ▼
+                                                      Streamlit report cards
+```
 
-## Quick start (Windows, uv)
+**Stream and batch do different jobs on purpose.** The stream tier cleans and dedupes within seconds
+of a fix arriving, because that is all it can do without the rest of a trip. Headways and wait times
+need a whole trip in order, so they run in the batch tier. The cleaning rules are defined once per
+tier and deliberately kept identical, so the two agree.
+
+### The parts worth reading
+
+| | |
+|---|---|
+| [`ingest/recorder.py`](ingest/recorder.py) | Polls every 15 s, skips unchanged feed headers, gzips to `date=/hour=` (UTC), heartbeats, backs off |
+| [`ingest/replay.py`](ingest/replay.py) | Replays recorded snapshots into Kafka at N× real time, for tests and load |
+| [`stream/process_positions.py`](stream/process_positions.py) | Watermarked dedupe, per-vehicle stateful GPS validation, rejects to a DLQ |
+| [`analytics/silver.py`](analytics/silver.py) | Merges every recording source, dedupes fixes, applies the cleaning rules |
+| [`analytics/route_geometry.py`](analytics/route_geometry.py) | **Builds each route's path from observed trajectories** — the feed ships no `shapes.txt` |
+| [`analytics/crossings.py`](analytics/crossings.py) | **Linear referencing**: interpolates when each bus passed each point on its route |
+| [`analytics/dbt/`](analytics/dbt/models) | Headways → Average Wait Time → the route report card, with tests |
+| [`app/streamlit_app.py`](app/streamlit_app.py) | Report cards, leaderboards, and the method's limits stated plainly |
+
+### Deriving the route paths
+
+The feed gives positions but no route shapes and no stops, so both are derived from the buses:
+
+- Each route direction's path is the **p80-length trip** of that direction, simplified. The longest
+  trip is avoided on purpose: some trip ids are never closed and wander off to a depot.
+- The fit is scored as the median distance from other trips' fixes to that line, **measured only
+  inside the reference's extent** — a trip running past either end is longer, not wrong.
+- **980 of 1,226 route directions came out clean: median fix-to-path distance 10.9 m, with 97% of
+  fixes within 150 m.** About 21,000 km of route geometry, from GPS alone. The rest are marked `low`
+  and excluded rather than guessed at.
+- Reference points every 500 m then stand in for stops. When static GTFS arrives, real stops project
+  onto the same lines and nothing downstream changes.
+
+## Running it
 
 ```powershell
 uv sync
-copy .env.example .env        # then put your DTS_API_KEY in .env
-uv run python -m ingest.recorder --max-polls 3     # quick check
-powershell -File scripts\start_recorder.ps1        # record in the background
-powershell -File scripts\stop_recorder.ps1
-uv run pytest
+copy .env.example .env         # then put your DTS_API_KEY in .env
+
+# record
+uv run python -m ingest.recorder --max-polls 3        # quick check
+powershell -File scripts\start_recorder.ps1           # background; stop_recorder.ps1 to stop
+
+# stream tier
+docker compose up -d                                  # Redpanda + Console on :8080 + topics
+uv run python -m ingest.replay --date 2026-12-14 --hours 20 --speed 10
+docker compose --profile spark run --rm spark         # Kafka -> silver + DLQ
+
+# batch tier
+uv run python -m ingest.to_parquet                    # raw   -> bronze
+uv run python -m analytics.silver                     # bronze -> silver
+uv run python -m analytics.route_geometry             # route paths from GPS
+uv run python -m analytics.crossings                  # linear referencing
+cd analytics\dbt; uv run dbt build --profiles-dir .    # headways, wait time, report card
+
+# look at it
+uv run streamlit run app\streamlit_app.py
 ```
 
-The recorder writes `data/raw/date=YYYY-MM-DD/hour=HH/feed_<feed_ts>.pb.gz`. The date and hour are in UTC and come from
-the feed header timestamp. A snapshot whose header timestamp has not changed since the last poll is skipped.
-`data/raw/_heartbeat.json` holds the time of the last successful poll and the running counts.
+Recording for days on a laptop is awkward, so [docs/CLOUD_RECORDING.md](docs/CLOUD_RECORDING.md) runs
+the recorder in a Claude Code cloud session and pushes one Parquet per hour to the
+[`recordings`](../../tree/recordings) branch.
 
-### Recording in the cloud
+## What has been verified, and what has not
 
-[docs/CLOUD_RECORDING.md](docs/CLOUD_RECORDING.md) is a runbook for recording from a Claude Code cloud session (or any Linux
-box) with `scripts/cloud_record.sh`. It pushes one bronze Parquet file per UTC hour to the
-[`recordings`](https://github.com/Harshtripathi7355/Delhi-Bus-Reliability/tree/recordings) branch, about 115 MB a day.
+| Phase | | |
+|---|---|---|
+| 0 | Feed access, recorder, profiling | ✅ 3.49M fixes, profile written |
+| 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
+| 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
+| 3 | Route geometry, crossings, dbt marts | ✅ 980 paths, 576,818 crossings, 23 dbt nodes green |
+| 4 | Airflow + Prometheus/Grafana | ⏳ |
+| 5 | Streamlit + findings | ✅ app and [findings](docs/findings.md); weekly auto-report ⏳ |
+| 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
 
-## Running the stack
+Not done yet, and listed so nothing here overstates itself: no Postgres live-state sink, no
+orchestration, no observability stack, no load test, and **no ground-truth validation** — nobody has
+yet stood at a bus stop with a notebook to check the inferred arrivals against reality.
 
-```powershell
-docker compose up -d          # Redpanda + Console (http://localhost:8080) + topic setup
-uv run python -m ingest.poller                              # live feed -> Kafka
-uv run python -m ingest.replay --date 2026-12-14 --hours 20 --speed 10   # replay -> Kafka
-docker compose down           # keeps the volume; add -v to wipe it
-```
+## Data source and limits
 
-Verified on 2026-12-17: a replay of 10 snapshots produced 5,652 records at about 6,200 rec/s with
-nothing failed, spread over all 6 partitions and keyed by `vehicle_id`. Redpanda held at about
-240 MB of its 1 GB cap.
+Delhi Transport Stack (`delhi.transportstack.in`), dataset *Delhi Buses: GTFS-RT feed (DTC / DoT)*.
+The key goes in an **`x-api-key` header** — the older `?key=` form no longer works. The feed carries
+**cluster buses only**; DTC buses are listed as coming later. About 3,600 vehicles refreshing every
+25 s is roughly **10–12M position events a day**, or 380 MB of gzipped raw snapshots.
 
-## Volume estimate
-
-About 3,600 vehicles at one update every 25–30 s gives roughly **10–12M position events a day**. Gzipped raw
-snapshots take about 380 MB a day.
+Everything here rests on **one 12-hour recording** (2026-12-14, 14:30–02:30 IST). The pipeline is
+built to run over however many days are on disk, and these numbers should be rerun over a longer
+window before anyone quotes them as typical.
