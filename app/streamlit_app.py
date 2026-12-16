@@ -31,11 +31,23 @@ BAND_LABEL = {
 st.set_page_config(page_title="Delhi Bus Reliability", page_icon="bus", layout="wide")
 
 
+MARTS = ("mart_route_reliability", "mart_point_wait", "fct_headways")
+
+
 @st.cache_resource
 def connect() -> duckdb.DuckDBPyConnection:
-    con = duckdb.connect(str(WAREHOUSE), read_only=True)
+    """In-memory connection with the warehouse attached read-only.
+
+    The views have to live somewhere writable, and the warehouse is opened read-only so that
+    the app can never be what corrupts it while dbt is rebuilding.
+    """
+    con = duckdb.connect()
+    # ATTACH takes no bind parameters, so the path goes in literally.
+    con.execute(f"ATTACH '{WAREHOUSE.as_posix()}' AS w (READ_ONLY)")
+    for table in MARTS:
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM w.main.{table}")
     con.execute(
-        f"CREATE OR REPLACE VIEW geometry AS SELECT * FROM read_parquet('{GEOMETRY.as_posix()}')"
+        f"CREATE VIEW geometry AS SELECT * FROM read_parquet('{GEOMETRY.as_posix()}')"
     )
     return con
 
