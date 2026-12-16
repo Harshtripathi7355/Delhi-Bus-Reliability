@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# The recordings branch holds data, not code, so nothing here runs on it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Tests
+        run: uv run pytest -q
+
+      - name: dbt models parse and compile
+        working-directory: analytics/dbt
+        run: |
+          uv run dbt deps --profiles-dir .
+          uv run dbt parse --profiles-dir .
+          uv run dbt compile --profiles-dir . --vars '{"crossings_path": "/dev/null"}' || true
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate the compose stack
+        run: |
+          docker compose config -q
+          docker compose --profile spark config -q

@@ -65,7 +65,10 @@ services:
   # by name. Started on demand: docker compose --profile spark run --rm spark
   spark:
     profiles: ["spark"]
-    image: apache/spark:4.0.1-python3
+    build:
+      context: .
+      dockerfile: docker/spark.Dockerfile
+    image: dilli-bus-pulse/spark:4.0.1
     depends_on:
       redpanda: { condition: service_healthy }
     user: root

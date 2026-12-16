@@ -129,7 +129,8 @@ def add_steps(
     newest = pdf.iloc[-1]
     state.update((int(newest["vehicle_ts"]), float(newest["lat"]), float(newest["lon"])))
     state.setTimeoutTimestamp(int(newest["vehicle_ts"]) * 1000 + STATE_TIMEOUT_MS)
-    yield pdf
+    # event_time came in only to carry the watermark; the output schema does not have it.
+    yield pdf[[f.name for f in STEPPED_SCHEMA.fields]]
 
 
 def with_reject_reason(df: DataFrame) -> DataFrame:
@@ -169,16 +170,13 @@ def build_stream(spark: SparkSession, bootstrap: str, topic: str, starting: str)
         .select("m.*")
         .withColumn("event_time", F.to_timestamp(F.col("vehicle_ts")))
     )
-    deduped = (
-        parsed.withWatermark("event_time", WATERMARK)
-        .dropDuplicates(["vehicle_id", "vehicle_ts"])
-        .drop("event_time")
+    # The watermark is set once and propagates: dropping the event-time column would take it
+    # with it, and applyInPandasWithState then refuses to use an event-time timeout.
+    deduped = parsed.withWatermark("event_time", WATERMARK).dropDuplicates(
+        ["vehicle_id", "vehicle_ts"]
     )
     stepped = (
-        deduped.withColumn("event_time", F.to_timestamp(F.col("vehicle_ts")))
-        .withWatermark("event_time", WATERMARK)
-        .drop("event_time")
-        .groupBy("vehicle_id")
+        deduped.groupBy("vehicle_id")
         .applyInPandasWithState(
             add_steps,
             outputStructType=STEPPED_SCHEMA,
