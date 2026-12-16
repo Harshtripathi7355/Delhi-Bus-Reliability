@@ -1,6 +1,6 @@
 # Resume here
 
-Working notes for whoever picks this up next. Updated 2026-12-17, ~02:00 IST.
+Working notes for whoever picks this up next. Updated 2026-12-17, ~05:00 IST.
 
 ## First, 30 seconds of checks
 
@@ -16,13 +16,19 @@ always safe: it skips nothing and overwrites nothing.
 
 ## Where things stand
 
-Phases 0–3 are done, verified and pushed, plus the Streamlit app, CI, ADRs and the write-ups.
+Phases 0–3 are done, verified and pushed, plus the Streamlit app, CI, ADRs, the write-ups and
+the observability stack.
 The headline result is in [findings.md](findings.md); read [data_profile.md](data_profile.md)
 before designing anything downstream.
 
 Verified end to end: Redpanda ingestion, the Spark streaming job (dedupe, state, DLQ, and a rerun
-against the same checkpoint adding nothing), 980 derived route paths, 576,818 crossings, 23 dbt
-nodes green, and the app rendering under `AppTest`. 37 tests, CI green.
+against the same checkpoint adding nothing), 986 derived route paths, 588,431 crossings, 24 dbt
+nodes green, the app rendering under `AppTest`, and Prometheus scraping the recorder with the
+Grafana dashboard provisioned from disk. 43 tests, CI green.
+
+All published numbers now cover 18 hours of feed over two stretches (2026-12-14 afternoon to
+night, and 2026-12-17 overnight). `findings.md`, `data_profile.md`, the README and the app's
+method tab were updated together and agree.
 
 ### Rebuild everything
 
@@ -36,6 +42,7 @@ uv run python -m analytics.profile_rt --out docs\data_profile_rt.md
 uv run python -m analytics.profile_trips --out docs\data_profile_trips.md
 uv run python -m analytics.validate_interpolation --max-routes 980 --out docs\validation.md
 uv run streamlit run app\streamlit_app.py
+docker compose --profile observability up -d   # Prometheus :9090, Grafana :3000, no login
 ```
 
 Two environments, on purpose (see [adr/006](adr/006-separate-environments.md)): `.venv` for
@@ -47,24 +54,28 @@ Data on disk (all gitignored, D drive): `data/raw`, `data/bronze`, `data/silver`
 
 ## Next, in order
 
-1. **Rerun the numbers over the longer recording.** Everything published rests on one 12-hour
-   window (2026-12-14). The recorder has been running since 2026-12-17 00:37 IST, so there is a
-   second day to fold in. Rebuild as above, then update the numbers quoted in `findings.md`,
-   `data_profile.md` and the README. **Any number in those files that moves must be changed in all
-   three.**
-2. **Flag self-proximate route points.** The 1.4% error tail in [validation.md](validation.md) is
-   where a route path passes close to itself, so projecting a position onto the line is ambiguous.
-   Detect those points and lower their confidence, or drop them.
-3. **Phase 4: observability.** Prometheus metrics from the poller (last successful poll, events
-   produced, feed staleness) and from Spark's `StreamingQueryListener`, plus Prometheus and Grafana
-   in compose behind a profile with a provisioned dashboard.
-4. **Phase 4: Airflow DAGs** — static refresh, hourly compaction, the daily analytics chain.
-5. **Postgres live state and a live map** in the app. Plan's Phase 5 item 1; the only part of the
+1. **Phase 4: Airflow DAGs** — static refresh, hourly compaction, the daily analytics chain. Nothing
+   orchestrates the rebuild today; it is run by hand. Airflow is heavy for this laptop, so put it
+   behind a compose profile like the observability stack and keep it off by default.
+2. **Postgres live state and a live map** in the app. Plan's Phase 5 item 1; the only part of the
    app spec not built.
-6. **Load test** (`ingest/replay.py --speed 50`) and chaos tests. **Ask the user first** — these are
+3. **Keep recording.** The numbers still rest on 18 hours, with one evening peak and two partial
+   nights. No figure has been seen twice in the same time band. A week would make the findings
+   defensible; `docs/CLOUD_RECORDING.md` is the cheap way to get it.
+4. **Load test** (`ingest/replay.py --speed 50`) and chaos tests. **Ask the user first** — these are
    the heavy runs.
-7. **Static GTFS**, whenever it arrives: load the `dim_*` tables, then add EWT, on-time performance
+5. **Static GTFS**, whenever it arrives: load the `dim_*` tables, then add EWT, on-time performance
    and ghost trips, and compare the derived stops with the real ones.
+
+### Done since the last note
+
+- Prometheus metrics from the recorder and poller (`--metrics-port`, 9108/9109), Prometheus and
+  Grafana behind the `observability` compose profile, one provisioned dashboard and four alert
+  rules. Prometheus scrapes Redpanda at `/public_metrics`, not `/metrics`.
+- Reference points where a route path passes close to itself are flagged `ambiguous` and excluded
+  from headways. They are 6.5% of points and carry 68% of the interpolation error tail; dropping
+  them takes mean error from 9.4 s to 5.9 s.
+- The whole chain was rebuilt and every published number refreshed.
 
 ## Waiting on the user
 
