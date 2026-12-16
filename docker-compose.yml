@@ -60,5 +60,30 @@ services:
       - "8080:8080"
     mem_limit: 300m
 
+  # Spark runs in a container because Spark's Windows launcher scripts break on the spaces in
+  # "Program Files" and in this project's path. Inside the stack it also reaches redpanda:9092
+  # by name. Started on demand: docker compose --profile spark run --rm spark
+  spark:
+    profiles: ["spark"]
+    image: apache/spark:4.0.1-python3
+    depends_on:
+      redpanda: { condition: service_healthy }
+    user: root
+    working_dir: /work
+    volumes:
+      - .:/work
+      - ivy-cache:/opt/spark/.ivy2
+    environment:
+      HOME: /opt/spark
+    entrypoint:
+      - /opt/spark/bin/spark-submit
+      - --master=local[2]
+      - --driver-memory=1500m
+      - --conf=spark.ui.enabled=false
+      - --packages=org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.1
+    command: ["/work/stream/process_positions.py", "--once"]
+    mem_limit: 2500m
+
 volumes:
   redpanda-data:
+  ivy-cache:

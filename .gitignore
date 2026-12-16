@@ -15,3 +15,6 @@ Delhi_Bus_Reliability_Plan.md
 /analytics/dbt/dbt_packages/
 /analytics/dbt/logs/
 /analytics/dbt/target/
+# spark / streaming output
+/data/silver_stream/
+/data/checkpoints/

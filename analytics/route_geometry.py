@@ -61,15 +61,16 @@ class RouteGeometry:
 
 def _load_trips(con: duckdb.DuckDBPyConnection, silver_glob: str) -> None:
     con.execute(f"""
-        CREATE OR REPLACE VIEW fixes AS
+        CREATE OR REPLACE TABLE fixes AS
         SELECT CAST((CAST(route_id AS INT) + 1) / 2 AS INT) AS route_pair,
                CAST(route_id AS INT) % 2 AS direction,
                route_id, trip_id, vehicle_id, vehicle_ts, lat, lon
         FROM read_parquet('{silver_glob}', hive_partitioning=true)
         WHERE reject_reason IS NULL AND try_cast(route_id AS INT) IS NOT NULL
+        ORDER BY route_pair, direction, trip_id, vehicle_ts
     """)
     con.execute(f"""
-        CREATE OR REPLACE VIEW good_trips AS
+        CREATE OR REPLACE TABLE good_trips AS
         SELECT route_pair, direction, trip_id, count(*) AS n_fixes,
                max(vehicle_ts) - min(vehicle_ts) AS span_s
         FROM fixes

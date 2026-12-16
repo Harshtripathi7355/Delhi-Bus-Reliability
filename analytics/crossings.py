@@ -113,14 +113,19 @@ def build(
         "WHERE confidence = 'good' ORDER BY route_pair, direction"
     ).fetchall()
     log.info("%d route/direction pairs with usable geometry", len(routes))
+    # Materialise once and sort by route: a view would rescan every parquet file for each of
+    # the thousand-odd routes, which is what made a full build take the best part of an hour.
+    log.info("materialising fixes ...")
     con.execute(f"""
-        CREATE OR REPLACE VIEW fixes AS
+        CREATE OR REPLACE TABLE fixes AS
         SELECT CAST((CAST(route_id AS INT) + 1) / 2 AS INT) AS route_pair,
                CAST(route_id AS INT) % 2 AS direction,
                service_date, trip_id, vehicle_id, vehicle_ts, lat, lon
         FROM read_parquet('{silver_glob}', hive_partitioning=true)
         WHERE reject_reason IS NULL AND try_cast(route_id AS INT) IS NOT NULL
+        ORDER BY route_pair, direction, trip_id, vehicle_ts
     """)
+    log.info("fixes: %s rows", f"{con.execute('SELECT count(*) FROM fixes').fetchone()[0]:,}")
 
     chunks: list[pa.Table] = []
     total = off_route = 0
