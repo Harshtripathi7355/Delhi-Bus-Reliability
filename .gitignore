@@ -9,3 +9,5 @@ __pycache__/
 data/
 # personal plan notes (Hinglish working doc)
 Delhi_Bus_Reliability_Plan.md
+# worktree for the recordings branch
+/data/recordings
