@@ -1,6 +1,29 @@
 # Resume here
 
-Working notes for whoever picks this up next. Updated 2026-12-17, ~05:45 IST.
+Working notes for whoever picks this up next. Updated 2026-12-17, ~07:40 IST.
+
+## READ THIS FIRST: the published numbers are stale
+
+The static GTFS feed arrived this morning and the route identity changed under everything
+(**[route_identity.md](route_identity.md)** — read it before anything else). The pipeline, the
+marts, the app and the tests are all migrated and green, but **README.md, findings.md,
+data_profile.md and the app's method tab still quote the old numbers**, computed when unrelated
+routes were being averaged together. Do not quote them. The new figures, from this morning's
+rebuild, are:
+
+| | old (derived identity) | new (static identity) |
+|---|---|---|
+| route directions scored | 675 | **903** |
+| distinct bus numbers | not knowable | **559** scored, 1,257 observed |
+| headways | 480,038 | **466,387** |
+| crossings | 588,431 | **676,190** |
+| routes with a usable path | 986 derived | **1,749** official |
+| median fix-to-path distance | 11.7 m (self-check) | **10 m (against the official shape)** |
+| reference points flagged ambiguous | 6.54% | **2.03%** |
+| off-route fixes dropped | 11.97% | 10.33% |
+| dbt nodes | 24 | **46** |
+
+Rewriting those four documents against the new marts is the first job of the next session.
 
 ## First, 30 seconds of checks
 
@@ -34,6 +57,8 @@ method tab were updated together and agree.
 ### Rebuild everything
 
 ```powershell
+uv run python -m analytics.static_gtfs      # static GTFS zip -> dim_* parquet
+uv run python -m analytics.route_shapes     # official route paths + observed fit
 uv run python -m ingest.to_parquet          # raw -> bronze
 uv run python -m analytics.silver           # bronze (+ recordings) -> silver
 uv run python -m analytics.route_geometry   # route paths from GPS
@@ -60,17 +85,23 @@ Data on disk (all gitignored, D drive): `data/raw`, `data/bronze`, `data/silver`
 
 Everything left either needs the user or needs time.
 
-1. **Keep recording.** This is the binding constraint on every number in the repo. 18 hours so far:
+1. **Rewrite the four stale documents** listed at the top against the new marts. Worst and best
+   routes especially: they were labelled by the broken arithmetic, so the names published so far
+   are not reliable. Query `mart_route_reliability`, which now carries `route_short_name`.
+2. **Keep recording.** This is the binding constraint on every number in the repo. 18 hours so far:
    one evening peak and two partial nights. Nothing has been seen twice in the same time band, so
    no finding can yet be called typical. `docs/CLOUD_RECORDING.md` is the cheap way to get a week.
-2. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
+3. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
    kill the Spark job, stop Postgres under the live sink). **Ask the user first** — these are the
    heavy runs, and the laptop has no GPU and 16 GB.
-3. **Static GTFS**, whenever it arrives: set `DTS_STATIC_URL` and `dbp_static_refresh` picks it up
-   and validates it. Then load the `dim_*` tables and add excess wait time, on-time performance and
-   trips that never ran — none of which this feed can support on its own.
-4. **Flag self-proximate points in the app's route map too.** They are dropped from headways but
-   the map still draws the whole path.
+4. **Real stops instead of 500 m reference points.** The feed ships 6,862 stops and 2.7M
+   stop_times, loaded as `stg_stops` but not yet used. Projecting stops onto the official path
+   instead of arbitrary points is a change of input, not of method (`analytics/crossings.py`),
+   and it turns "the wait at km 7.5" into "the wait at Azadpur Terminal".
+5. **Do not** add on-time performance or excess wait time on a nearest-start-time match. Only 6.6%
+   of observed trips start when the schedule says; the nearest scheduled start is a median 5 min
+   away. The last section of [route_identity.md](route_identity.md) has the numbers.
+
 
 ### Done since the last note
 
@@ -86,11 +117,15 @@ Everything left either needs the user or needs time.
 - The Postgres live-state sink and the app's live map, with standing buses hidden by default —
   without that filter a depot reads as bunching, 66.6% against 7.4%.
 - `analytics/weekly_report.py` and `docs/weekly_report.md`.
+- The static GTFS feed, loaded and wired through: real route identity, official shapes, and the
+  first validation against something other than this project's own output.
+- The app's route map now greys the stretches dropped from headways, and the wait chart breaks
+  at unmeasured points instead of joining across them.
 
 ## Waiting on the user
 
-- **Static GTFS zip** from the Delhi Transport Stack data catalogue, into `data\static\`. The API key
-  does not serve it, the portal needs a browser, and the public archives are dead.
+- ~~Static GTFS zip~~ **arrived 2026-12-17**, at `data/static/delhi_buses_static_gtfs_v1.zip`,
+  unpacked to `data/static/gtfs/`. Both are gitignored; keep the zip, it is the only copy.
 - **Ground truth:** an hour at a busy stop writing down route numbers and arrival times, twice. It is
   the one check that would catch an error the method and the feed share, and it is the thing a
   reader remembers. [validation.md](validation.md) checks the method against itself, which is not

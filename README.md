@@ -1,5 +1,7 @@
 # dilli-bus-pulse: Delhi Bus Reliability Tracker
 
+> **Stale as of 2026-12-17.** The static GTFS feed arrived and the route identity changed under these numbers; they were computed while unrelated routes were being averaged together. See [route_identity.md](docs/route_identity.md) and the table at the top of [NEXT_SESSION.md](docs/NEXT_SESSION.md) for the current figures.
+
 Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes what that says about
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.

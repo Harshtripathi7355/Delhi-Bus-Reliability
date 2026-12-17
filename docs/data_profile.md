@@ -1,5 +1,7 @@
 # What the Delhi GTFS-RT feed actually contains
 
+> **Stale as of 2026-12-17.** The static GTFS feed arrived and the route identity changed under these numbers; they were computed while unrelated routes were being averaged together. See [route_identity.md](route_identity.md) and the table at the top of [NEXT_SESSION.md](NEXT_SESSION.md) for the current figures.
+
 Findings from profiling the recorded feed. Generated tables live in
 [data_profile_rt.md](data_profile_rt.md) (raw feed) and [data_profile_trips.md](data_profile_trips.md)
 (trips and routes); rerun them with `python -m analytics.profile_rt` and

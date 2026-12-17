@@ -1,5 +1,7 @@
 # What the data says about Delhi's cluster buses
 
+> **Stale as of 2026-12-17.** The static GTFS feed arrived and the route identity changed under these numbers; they were computed while unrelated routes were being averaged together. See [route_identity.md](route_identity.md) and the table at the top of [NEXT_SESSION.md](NEXT_SESSION.md) for the current figures.
+
 Measured from the live GPS feed, not from a timetable. Every number here comes from the pipeline in
 this repository and can be reproduced with the commands in the README. Read
 [data_profile.md](data_profile.md) first for what the feed does and does not contain.
