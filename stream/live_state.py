@@ -26,7 +26,7 @@ import pandas as pd
 log = logging.getLogger("live_state")
 
 STATE_COLUMNS = [
-    "vehicle_id", "label", "trip_id", "route_id", "route_pair", "direction",
+    "vehicle_id", "label", "trip_id", "route_id",
     "lat", "lon", "bearing", "vehicle_ts", "feed_ts", "step_m", "step_s",
 ]
 
@@ -40,9 +40,9 @@ WHERE excluded.vehicle_ts > live_vehicle_state.vehicle_ts
 """
 
 UPSERT_MINUTE = """
-INSERT INTO live_route_minute (minute_ts, route_pair, direction, buses, avg_speed_kmph)
-VALUES (%s, %s, %s, %s, %s)
-ON CONFLICT (minute_ts, route_pair, direction) DO UPDATE SET
+INSERT INTO live_route_minute (minute_ts, route_id, buses, avg_speed_kmph)
+VALUES (%s, %s, %s, %s)
+ON CONFLICT (minute_ts, route_id) DO UPDATE SET
     buses = excluded.buses,
     avg_speed_kmph = excluded.avg_speed_kmph
 """
@@ -56,32 +56,20 @@ def dsn() -> str:
     )
 
 
-def route_pair(route_id: object) -> tuple[int | None, int | None]:
-    """`(route_pair, direction)` from a feed route id, or `(None, None)` if it is not numeric.
-
-    The same split the batch tier uses: the feed's `route_id` is a direction, and ids pair as
-    (odd, odd+1). See docs/data_profile.md.
-    """
-    try:
-        r = int(str(route_id))
-    except (TypeError, ValueError):
-        return None, None
-    return (r + 1) // 2, r % 2
-
 
 def latest_per_vehicle(pdf: pd.DataFrame) -> pd.DataFrame:
-    """One row per bus: its newest fix in this batch, with route_pair and direction filled in."""
+    """One row per bus: its newest fix in this batch.
+
+    `route_id` is carried through as it arrives. It is already one direction of one route, so
+    nothing has to be derived from it -- see docs/route_identity.md for the arithmetic this
+    function used to do and why it was wrong.
+    """
     if pdf.empty:
         return pdf.reindex(columns=STATE_COLUMNS)
     newest = (
         pdf.sort_values("vehicle_ts")
         .drop_duplicates("vehicle_id", keep="last")
         .reset_index(drop=True)
-    )
-    pairs = newest["route_id"].map(route_pair)
-    newest = newest.assign(
-        route_pair=[p[0] for p in pairs],
-        direction=[p[1] for p in pairs],
     )
     for col in STATE_COLUMNS:
         if col not in newest.columns:
@@ -91,25 +79,20 @@ def latest_per_vehicle(pdf: pd.DataFrame) -> pd.DataFrame:
 
 def route_minutes(pdf: pd.DataFrame) -> pd.DataFrame:
     """Buses seen and their average ground speed, per route direction per minute."""
-    cols = ["minute_ts", "route_pair", "direction", "buses", "avg_speed_kmph"]
+    cols = ["minute_ts", "route_id", "buses", "avg_speed_kmph"]
     if pdf.empty:
         return pdf.reindex(columns=cols)
     df = pdf.copy()
-    pairs = df["route_id"].map(route_pair)
-    df["route_pair"] = [p[0] for p in pairs]
-    df["direction"] = [p[1] for p in pairs]
-    df = df[df["route_pair"].notna()]
+    df = df[df["route_id"].notna() & (df["route_id"].astype(str) != "")]
     if df.empty:
         return df.reindex(columns=cols)
     df["minute_ts"] = pd.to_datetime(df["vehicle_ts"], unit="s", utc=True).dt.floor("min")
     # Speed from positions, never from the feed's own field, which runs backwards.
     df["kmph"] = 3.6 * df["step_m"] / df["step_s"].replace({0: None})
     out = (
-        df.groupby(["minute_ts", "route_pair", "direction"], as_index=False)
+        df.groupby(["minute_ts", "route_id"], as_index=False)
         .agg(buses=("vehicle_id", "nunique"), avg_speed_kmph=("kmph", "mean"))
     )
-    out["route_pair"] = out["route_pair"].astype("int64")
-    out["direction"] = out["direction"].astype("int64")
     return out[cols]
 
 

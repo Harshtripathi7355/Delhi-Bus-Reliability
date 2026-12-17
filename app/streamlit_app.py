@@ -185,8 +185,9 @@ with tab_live:
         )
         st.caption(
             f"Blue: {len(plain):,} buses. Red: {len(close):,} within {radius} m of another bus "
-            "on the same route and direction. A bus parked at a depot still transmits, so some "
-            "red is buses standing together rather than running together."
+            "on the same route — the feed's `route_id` is already one direction of one route, so "
+            "two buses passing in opposite directions are not counted. A bus parked at a depot "
+            "still transmits, so some red is buses standing together rather than running together."
         )
         with st.expander("The bunched buses"):
             st.dataframe(

@@ -1,7 +1,5 @@
 # What the Delhi GTFS-RT feed actually contains
 
-> **Stale as of 2026-12-17.** The static GTFS feed arrived and the route identity changed under these numbers; they were computed while unrelated routes were being averaged together. See [route_identity.md](route_identity.md) and the table at the top of [NEXT_SESSION.md](NEXT_SESSION.md) for the current figures.
-
 Findings from profiling the recorded feed. Generated tables live in
 [data_profile_rt.md](data_profile_rt.md) (raw feed) and [data_profile_trips.md](data_profile_trips.md)
 (trips and routes); rerun them with `python -m analytics.profile_rt` and
@@ -46,22 +44,26 @@ These metrics **can** be computed from the realtime feed alone:
 - Buses actually in service, by route and hour
 - Real running speed, and therefore journey time
 
-So the project ships an **observed-reliability** report card now, and adds the schedule-relative
-metrics (EWT, OTP, ghost trips) when static GTFS is loaded. Static GTFS is still needed, and is
-still worth getting, but it is no longer a blocker for the headline product.
+So the project ships an **observed-reliability** report card. The static feed arrived on
+2026-12-17 and, against expectation, **did not** unlock the schedule-relative metrics: its
+timetable cannot be joined to what the buses did. Only 6.6% of observed trips start at a time the
+schedule lists for their route, and the nearest scheduled start is a median 5 minutes away. With a
+median 21 scheduled trips per route per day that is signal rather than coincidence, but it is not a
+key, and assigning trips to schedule slots on nearest start time would be exactly the kind of
+unfalsifiable inference section 2 is about. EWT, OTP and ghost trips remain uncomputed.
 
-## 2. `route_id` is a direction, and ids come in pairs
+## 2. `route_id` is a direction — and the pairing cannot be inferred
 
-Route ids are numeric and come in **(odd, odd+1) sibling pairs**: 77.6% of the 2,444 numeric route
-ids have such a sibling. A sibling pair is the **two directions of one physical route**.
+Route ids are numeric, and the two directions of one physical route are two different ids. The feed
+says nothing about which. Profiling established the *first* half of that correctly and then drew a
+wrong conclusion from it, which is worth leaving on the record.
 
-Evidence: for the ten busiest pairs, the average start-to-end displacement of a trip points the
-**opposite way on both latitude and longitude** for the two ids, and the two corridors' midpoints
-sit 0.1–4.2 km apart — the same corridor, travelled in reverse. For example route 2203 averages
-+0.095° latitude and +0.097° longitude per trip while 2204 averages −0.089° and −0.098°. Across all
-401 pairs with enough trips to compare, 76.3% are opposed on both axes and 92.3% on at least one.
-
-A vehicle's day confirms it. One bus ran:
+**What profiling got right.** Sibling ids really do run the same corridor in reverse. For the ten
+busiest apparent pairs, the average start-to-end displacement of a trip points the opposite way on
+both latitude and longitude, and the two corridors' midpoints sit 0.1–4.2 km apart. Route 2203
+averages +0.095° latitude and +0.097° longitude per trip while 2204 averages −0.089° and −0.098°.
+Across all 401 pairs with enough trips to compare, 76.3% are opposed on both axes and 92.3% on at
+least one. A single bus's day shows the same thing — out and back, out and back:
 
 | trip | route_id | from | to |
 |---|---|---|---|
@@ -70,11 +72,35 @@ A vehicle's day confirms it. One bus ran:
 | 2089_19_35_8514 | 2089 | 19:35 | 20:03 |
 | 2090_20_04_1850 | **2090** | 20:04 | 21:02 |
 
-Out and back, out and back. So a bus reporting "3.77 route ids a day" (the average) is normally
-serving **two physical routes**, not four.
+**What profiling got wrong.** From "ids come in pairs" it inferred *which* ids pair, arithmetically:
+`route_pair = (route_id + 1) / 2`, `direction = route_id % 2`. The static feed, which arrived on
+2026-12-17, shows the arithmetic does not hold. 102A's two directions are ids **1 and 4**:
 
-**Consequence.** The report card should group by physical route `(route_id + 1) / 2` and keep
-direction `route_id % 2` as the second dimension. Reporting 2,448 "routes" would double-count.
+```
+DIMTS,1,102ADOWN,...   Rohini Sec 22 Terminal to Azadpur Terminal
+DIMTS,4,102AUP,...     Azadpur Terminal to Rohini Sec 22 Terminal
+```
+
+Across all named UP/DOWN pairs the id difference is 1 for 1,031 of them — which is why the pattern
+looked universal — but 3 for 87 pairs, 5 for 18, and other values beyond. Ids are not contiguous.
+Worse, `CAST((route_id + 1) / 2 AS INT)` **rounds** in DuckDB rather than truncating, so ids 6, 7
+and 8 all collapsed into one group. Of the 2,103 groups the expression produced, **470 mixed
+genuinely different routes** and 115 mixed an UP working with a DOWN one.
+
+The cost is measured in [route_identity.md](route_identity.md): route paths built from merged
+groups were wrong eight times as often as the rest, and two thirds of all badly wrong paths came
+from them.
+
+**The lesson, not just the correction.** The pairing evidence above was real, reproducible, and
+pointed the right way. What made it dangerous was that *no observation in the feed could have
+falsified the arithmetic* — every check available used the same inference it was meant to test.
+A structural assumption that cannot be falsified by the data it governs needs an outside source
+before it is built on, not stronger internal evidence.
+
+**Consequence.** Group by the static feed's `route_id`, which is already one direction of one named
+working, and carry `route_key` (the bus number both directions share) for labelling. 97.77% of
+observed fixes are on a route the static feed names; the remaining 201 observed route ids are not in
+it and are excluded rather than guessed at.
 
 ## 3. The `speed` field is unusable: it moves opposite to reality
 
@@ -154,10 +180,15 @@ hundred after midnight.
 
 ## 6. What this means for the build
 
-1. Group reliability by **physical route** (`(route_id + 1) / 2`) and direction, not by `route_id`.
+1. Group reliability by the **static feed's `route_id`**, one direction of one named working. Do
+   not infer the direction pairing from the realtime id — section 2.
 2. **Derive speed and movement from positions.** Treat `speed_mps` as untrusted.
 3. **Filter to moving vehicles** before counting service.
-4. Ship **observed** metrics (headway, AWT, bunching) first; add schedule-relative metrics
-   (EWT, OTP, ghost trips) once static GTFS is loaded.
-5. Stops are not in the feed. Either load static GTFS stops, or infer stop locations from where
-   buses of a route repeatedly dwell. Both paths need the arrival-inference work in Phase 3.
+4. Ship **observed** metrics (headway, AWT, bunching). Do not add EWT, OTP or ghost trips: the
+   static schedule does not join well enough to support them — section 1.
+5. Stops are not in the realtime feed. The static feed's 6,862 stops are loaded (`stg_stops`) but
+   not yet used for arrivals; reference points every 500 m along the official path still stand in
+   for them.
+6. **Route paths come from the static feed's `shapes.txt`**, not from observed trajectories. The
+   derived geometry is kept for the routes the static feed does not name, and as the only
+   independent check on the official shapes.

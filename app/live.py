@@ -21,10 +21,10 @@ import pandas as pd
 DEFAULT_DSN = "postgresql://dilli:dilli@localhost:5433/dilli_bus_pulse"
 
 MAX_AGE_S = 300  # a bus not heard from in 5 minutes is not "live"
-BUNCHED_M = 250.0  # two buses this close on the same route direction are bunched
+BUNCHED_M = 250.0  # two buses this close on the same route are bunched
 
 QUERY = """
-SELECT vehicle_id, label, trip_id, route_id, route_pair, direction,
+SELECT vehicle_id, label, trip_id, route_id,
        lat, lon, bearing, vehicle_ts, feed_ts, last_seen, step_m, step_s,
        extract(epoch FROM now() - last_seen) AS age_s
 FROM live_vehicle_state
@@ -32,7 +32,7 @@ WHERE last_seen > now() - make_interval(secs => %s)
 """
 
 COLUMNS = [
-    "vehicle_id", "label", "trip_id", "route_id", "route_pair", "direction",
+    "vehicle_id", "label", "trip_id", "route_id",
     "lat", "lon", "bearing", "vehicle_ts", "feed_ts", "last_seen", "step_m", "step_s", "age_s",
 ]
 
@@ -75,18 +75,22 @@ def moving(df: pd.DataFrame, min_kmph: float = MOVING_KMPH) -> pd.DataFrame:
 
 
 def mark_bunched(df: pd.DataFrame, radius_m: float = BUNCHED_M) -> pd.DataFrame:
-    """Add `bunched`: is another bus on the same route direction within `radius_m`?
+    """Add `bunched`: is another bus on the same route within `radius_m`?
 
-    Pairwise within each route direction. The groups are small -- the busiest route in the feed
-    runs about 30 buses -- so the full distance matrix per group is cheaper than an index, and
-    exact rather than approximate.
+    Grouped by the feed's `route_id`, which is already one direction of one route. An earlier
+    version grouped by an arithmetic (route_pair, direction) split, which merged unrelated routes
+    and so called buses on *different* roads bunched -- see docs/route_identity.md.
+
+    Pairwise within each group. The groups are small -- the busiest route in the feed runs about
+    30 buses -- so the full distance matrix per group is cheaper than an index, and exact rather
+    than approximate.
     """
     out = df.copy()
     out["bunched"] = False
     if out.empty:
         return out
-    known = out["route_pair"].notna() & out["direction"].notna()
-    for _key, g in out[known].groupby(["route_pair", "direction"], sort=False):
+    known = out["route_id"].notna() & (out["route_id"].astype(str) != "")
+    for _key, g in out[known].groupby("route_id", sort=False):
         if len(g) < 2:
             continue
         lat = g["lat"].to_numpy(dtype=float)
@@ -109,7 +113,7 @@ def summary(df: pd.DataFrame) -> dict[str, object]:
     bunched = int(df.get("bunched", pd.Series(dtype=bool)).sum())
     return {
         "buses": len(df),
-        "routes": int(df["route_pair"].nunique()),
+        "routes": int(df["route_id"].nunique()),
         "bunched": bunched,
         "bunched_pct": round(100.0 * bunched / len(df), 1),
         "oldest_age_s": int(df["age_s"].max()),

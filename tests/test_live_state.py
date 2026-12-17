@@ -6,7 +6,6 @@ from stream.live_state import (
     UPSERT_STATE,
     latest_per_vehicle,
     route_minutes,
-    route_pair,
 )
 
 
@@ -16,15 +15,11 @@ def fixes(rows):
     return pd.DataFrame(rows, columns=cols)
 
 
-def test_route_id_splits_into_pair_and_direction():
-    assert route_pair(641) == (321, 1)
-    assert route_pair(642) == (321, 0)
-    assert route_pair("2124") == (1062, 0)
-
-
-@pytest.mark.parametrize("bad", [None, "", "DL1PD", float("nan")])
-def test_a_non_numeric_route_id_has_no_pair(bad):
-    assert route_pair(bad) == (None, None)
+def test_the_route_id_is_carried_through_untouched():
+    # It is already one direction of one route. Deriving anything from it is what
+    # docs/route_identity.md is about.
+    df = fixes([["b1", "DL1", "t1", "641", 28.6, 77.2, None, 100, 101, None, None]])
+    assert latest_per_vehicle(df).iloc[0].route_id == "641"
 
 
 def test_only_the_newest_fix_per_bus_survives():
@@ -38,7 +33,7 @@ def test_only_the_newest_fix_per_bus_survives():
     assert len(out) == 2
     b1 = out[out.vehicle_id == "b1"].iloc[0]
     assert b1.vehicle_ts == 200 and b1.lat == 28.7
-    assert b1.route_pair == 321 and b1.direction == 1
+    assert b1.route_id == "641"
 
 
 def test_fixes_arriving_out_of_order_still_pick_the_newest():
@@ -66,11 +61,30 @@ def test_route_minutes_counts_buses_and_averages_real_speed():
         ["b2", None, None, "641", 1.0, 1.0, None, 90, 90, 200.0, 10],   # 72 km/h
         ["b3", None, None, "642", 1.0, 1.0, None, 60, 60, 50.0, 10],
     ])
-    out = route_minutes(df).sort_values("direction").reset_index(drop=True)
+    out = route_minutes(df).sort_values("route_id").reset_index(drop=True)
     assert len(out) == 2
-    one = out[out.direction == 1].iloc[0]
-    assert one.route_pair == 321 and one.buses == 2
+    one = out[out.route_id == "641"].iloc[0]
+    assert one.buses == 2
     assert one.avg_speed_kmph == pytest.approx(54.0)
+
+
+@pytest.mark.parametrize("bad", [None, "", float("nan")])
+def test_a_bus_with_no_route_is_left_out_of_the_per_route_counts(bad):
+    df = fixes([[ "b1", None, None, bad, 1.0, 1.0, None, 60, 60, 10.0, 10]])
+    assert route_minutes(df).empty
+
+
+def test_two_ids_that_the_old_arithmetic_merged_stay_apart():
+    # 6 and 8 are 102LSTLDOWN and 102STLDOWN, different routes. (route_id + 1) / 2 rounded
+    # both to group 4 and counted their buses together.
+    df = fixes([
+        ["b1", None, None, "6", 1.0, 1.0, None, 60, 60, 10.0, 10],
+        ["b2", None, None, "8", 1.0, 1.0, None, 60, 60, 10.0, 10],
+    ])
+    out = route_minutes(df)
+    assert len(out) == 2
+    assert set(out["route_id"]) == {"6", "8"}
+    assert list(out["buses"]) == [1, 1]
 
 
 def test_a_minute_boundary_splits_the_counts():
