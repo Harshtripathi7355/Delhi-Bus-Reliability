@@ -55,12 +55,12 @@ jobs:
           docker compose --profile observability config -q
           docker compose --profile airflow config -q
 
+      # Mounted where the config expects to find itself: rule_files holds the in-container path
+      # /etc/prometheus/alerts.yml, and promtool checks that it resolves.
       - name: Prometheus config and alert rules are valid
         run: |
-          docker run --rm -v "$PWD/observability:/c:ro" --entrypoint promtool \
-            prom/prometheus:v3.1.0 check config /c/prometheus.yml
-          docker run --rm -v "$PWD/observability:/c:ro" --entrypoint promtool \
-            prom/prometheus:v3.1.0 check rules /c/alerts.yml
+          docker run --rm -v "$PWD/observability:/etc/prometheus:ro" --entrypoint promtool \
+            prom/prometheus:v3.1.0 check config /etc/prometheus/prometheus.yml
 
   dags:
     # The DAGs import Airflow, which is not a dependency of this project: it only exists in its
