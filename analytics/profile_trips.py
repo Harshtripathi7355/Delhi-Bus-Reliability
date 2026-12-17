@@ -2,6 +2,9 @@
 
 Answers the questions that decide the Phase 3 design: is there a schedule hiding in the feed,
 does one trip belong to one vehicle, and does `route_id` identify a direction of a route?
+(The last question is now answered by the static feed, not by this profile -- see
+docs/route_identity.md. The section is kept because its evidence was sound and its
+conclusion was not.)
 
     python -m analytics.profile_trips --out docs/data_profile_trips.md
 """
@@ -97,6 +100,10 @@ def build_report(silver_glob: str = SILVER) -> str:
         FROM pr"""))
 
     p.append("\n## Are siblings the two directions of one route?\n")
+    p.append("**Superseded, and kept because it is instructive.** The static feed names every "
+             "route and its direction, so this no longer has to be inferred -- and it showed the "
+             "inference below was right about the phenomenon and wrong about which ids pair. See "
+             "[route_identity.md](route_identity.md).\n")
     p.append("`net_dlat`/`net_dlon` are the average start-to-end displacement of a trip. Opposite "
              "signs within a pair mean the two ids run the same corridor in opposite directions; "
              "`centre_dist_km` is how far apart the two corridors' midpoints sit.\n")

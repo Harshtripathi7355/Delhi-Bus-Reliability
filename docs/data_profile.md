@@ -1,21 +1,34 @@
 # What the Delhi GTFS-RT feed actually contains
 
-Findings from profiling the recorded feed. Generated tables live in
-[data_profile_rt.md](data_profile_rt.md) (raw feed) and [data_profile_trips.md](data_profile_trips.md)
-(trips and routes); rerun them with `python -m analytics.profile_rt` and
-`python -m analytics.profile_trips`. This page is the reading of those numbers.
+Findings from profiling the recorded feed.
 
-**Data behind this page:** 18 hours of feed in two stretches — 2026-12-14 15:07–02:30 IST (laptop
-recorder plus a Claude cloud session) and 2026-12-17 00:37–05:30 IST (laptop) — merged and deduped
-into the silver layer: **3,637,375 distinct GPS fixes**, 6,249 vehicles, 2,448 route ids,
-51,599 trips. The daytime hours come from the first stretch only.
+**Data behind this page:** **29 hours of feed** across three service days (the project's service
+date runs 04:00 to 04:00 IST), merged and deduped into the silver layer: **6,064,819 distinct GPS
+fixes**, 6,617 vehicles, 2,595 route ids, 100,167 trips, 0.281% rejected, each fix sent 1.64 times
+on average.
+
+| service date | hours recorded | window (IST) |
+|---|---|---|
+| 2026-12-14 | 13 | 14:54 → 02:28 |
+| 2026-12-16 | 4 | 00:22 → 03:59 |
+| 2026-12-17 | 12 | 04:00 → 22:16 |
+
+The recording is not continuous: it stops whenever the laptop sleeps. 2026-12-17 has gaps through
+the late morning and afternoon. All five time bands now have some data — the morning peak arrived
+on 2026-12-17 and had been entirely absent before — and the evening peak has been seen on two
+separate days, which is what makes [repeatability.md](repeatability.md) possible at all.
+
+Generated tables live in [data_profile_rt.md](data_profile_rt.md) (raw feed) and
+[data_profile_trips.md](data_profile_trips.md) (trips and routes); rerun them with
+`python -m analytics.profile_rt` and `python -m analytics.profile_trips`. This page is the reading
+of those numbers.
 
 ---
 
 ## 1. The feed carries no schedule. This is the finding that shapes the project.
 
 Every trip in the feed has `schedule_relationship = ADDED` — 100% of rows, with no exceptions
-across all 51,599 trips. In GTFS-Realtime, `ADDED` means "this trip is not in the static schedule".
+across all 100,167 trips. In GTFS-Realtime, `ADDED` means "this trip is not in the static schedule".
 
 The `start_time` field looks like a planned departure, but it is not. Comparing each trip's
 `start_time` with the moment the trip was first seen in the feed:
@@ -166,14 +179,17 @@ hundred after midnight.
 
 - **Each GPS fix is sent about 1.5 times.** The feed refreshes every ~24 s but a bus reports every
   ~33 s, so the same `(vehicle_id, vehicle_ts)` reappears. Deduping on that pair removes 32% of raw
-  rows and is the first thing the silver layer does. The rate is not constant: 1.4x by day and 2.4x
-  overnight, because a parked bus keeps retransmitting one fix for as long as it stands still.
-- **A trip belongs to exactly one vehicle.** Across 51,301 trips, the maximum vehicles per trip is 1.
+  rows and is the first thing the silver layer does. Overall it is 1.64x. The rate is not constant:
+  about 1.4x by day and 2.4x overnight, because a parked bus keeps retransmitting one fix for as
+  long as it stands still.
+- **A trip belongs to exactly one vehicle.** Across 100,167 trips, the maximum vehicles per trip is 1.
 - **Median trip span is 28 minutes**, p90 is 122 minutes. The longest is 683 minutes, which is not a
   real trip: some trip ids are never closed. Trips need a sanity cap before being used.
-- **Data quality is good.** Of 3.64M fixes only 0.292% are rejected: 6,801 stale (fix older than
-  5 minutes), 1,701 outside the NCR box, 1,431 GPS jumps (implied speed over 120 km/h) and 676 with
-  a vehicle timestamp in the future. No zero coordinates and no duplicate vehicles within a snapshot.
+- **Data quality is good, and holds as the record grows.** Of 6.06M fixes only **0.281%** are
+  rejected: 10,656 stale (fix older than 5 minutes), 2,925 GPS jumps (implied speed over
+  120 km/h), 2,544 outside the NCR box and 926 with a vehicle timestamp in the future. No zero
+  coordinates and no duplicate vehicles within a snapshot. The rate was 0.292% at 3.64M fixes, so
+  nothing degraded as 2.4M more arrived.
 - **Feed latency is low.** `feed_ts − vehicle_ts` is 13 s at p50 and 33 s at p90.
 - **Only cluster buses.** The portal says DTC buses are coming "soon", so coverage is partial. Vehicle
   registrations are overwhelmingly `DL1PD*` and `DL51*` series.
