@@ -4,7 +4,9 @@
 -- it needs no derivation. Earlier versions keyed on a `route_pair` inferred from the id's parity;
 -- docs/route_identity.md records why that was wrong and what it cost.
 --
--- Source is analytics/crossings.py; see docs/data_profile.md for why points stand in for stops.
+-- Source is analytics/crossings.py. Crossings are measured at the static feed's real stops;
+-- `stop_id` is null on the handful of routes whose scheduled stop order disagrees with their
+-- shape, which fall back to a reference point every 500 m.
 with src as (
 
     select * from read_parquet('{{ var("crossings_path") }}')
@@ -17,6 +19,8 @@ select
     route_key,
     direction_id,
     ref_point_m,
+    stop_id,
+    stop_name,
     trip_id,
     vehicle_id,
     crossing_ts,

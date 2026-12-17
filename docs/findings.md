@@ -8,17 +8,18 @@ Routes are named as they are printed on the bus — `764DOWN`, `433BUP` — beca
 names them. Earlier versions of this document labelled routes by arithmetic on the realtime id,
 which merged unrelated routes; [route_identity.md](route_identity.md) explains what that cost.
 
-**Coverage:** 968 route directions scored across 581 distinct bus numbers, from **738,804 measured
-headways** at 500 m reference points along 1,866 official route paths. All five time bands have
-data for the first time: the morning peak arrived on 2026-12-17 and had been entirely absent.
+**Coverage:** 958 route directions scored across 575 distinct bus numbers, from **645,416 measured
+headways** at the **real stops** of 1,866 official route paths — 4,870 named stops carry enough
+traffic to score. All five time bands have data for the first time: the morning peak arrived on
+2026-12-17 and had been entirely absent.
 
 ## 1. The wait is twice what evenly spaced buses would deliver
 
-Average Wait Time across all scored route directions is **16.8 minutes**, against a typical headway
+Average Wait Time across all scored route directions is **16.7 minutes**, against a typical headway
 of **16.7 minutes**.
 
-Evenly spaced, a passenger arriving at random would wait half the headway — 8.3 minutes. They wait
-**2.01×** that.
+Evenly spaced, a passenger arriving at random would wait half the headway — 8.4 minutes. They wait
+**2.0×** that.
 
 Said precisely: **none of that doubling is the timetable's fault.** It is measured against each
 route's *own* observed typical gap, not against a schedule. A route running every 20 minutes on
@@ -30,13 +31,13 @@ This is the clearest pattern in the data, and it only became visible once a morn
 
 | time band | route directions | headways | AWT | typical gap | **unevenness** | bunched | gaps |
 |---|---|---|---|---|---|---|---|
-| Early (04–07) | 266 | 52,714 | 11.2 min | 13.2 min | **1.68×** | 13.4% | 17.4% |
-| Morning peak (07–11) | 385 | 86,116 | 11.4 min | 12.7 min | **1.80×** | 13.1% | 20.0% |
-| Midday (11–16) | 122 | 16,520 | 6.2 min | 6.9 min | **1.81×** | 13.0% | 20.1% |
-| Evening peak (16–21) | 810 | 462,291 | 19.3 min | 19.6 min | **1.96×** | 14.1% | 20.8% |
-| Night (21–04) | 430 | 121,163 | 19.6 min | 16.7 min | **2.35×** | 15.3% | 23.9% |
+| Early (04–07) | 261 | 46,420 | 11.1 min | 13.3 min | **1.67×** | 13.3% | 17.4% |
+| Morning peak (07–11) | 379 | 77,394 | 11.4 min | 12.8 min | **1.78×** | 13.4% | 19.9% |
+| Midday (11–16) | 120 | 14,420 | 6.2 min | 6.9 min | **1.80×** | 13.3% | 19.6% |
+| Evening peak (16–21) | 806 | 403,076 | 19.3 min | 19.7 min | **1.96×** | 14.2% | 20.7% |
+| Night (21–04) | 425 | 104,106 | 19.6 min | 16.6 min | **2.36×** | 15.4% | 23.7% |
 
-Monotonic, from 1.68× at dawn to 2.35× at night. The night is 40% more uneven than the early
+Monotonic, from 1.67× at dawn to 2.36× at night. The night is 40% more uneven than the early
 morning, and it is the only band where the wait (19.6 min) exceeds the typical gap (16.7 min)
 outright.
 
@@ -54,26 +55,26 @@ midday has the *shortest* gaps of any band (6.9 min) and is still 1.81×.
 
 ## 3. One gap in nine is under two minutes; more than one in four is over half an hour
 
-Of 934,180 headways measured at reference points:
+Of 813,332 headways measured at stops:
 
 | gap between buses | share |
 |---|---|
-| under 2 minutes | 10.8% |
-| median | 14.9 min |
-| over 30 minutes | 27.3% |
+| under 2 minutes | 10.9% |
+| median | 14.6 min |
+| over 30 minutes | 26.9% |
 
 Those two ends are the same phenomenon. A bus arriving 90 seconds behind another is not extra
-service; it is a bus that should have been filling one of the 27.3% of gaps longer than half an
+service; it is a bus that should have been filling one of the 26.9% of gaps longer than half an
 hour.
 
 ## 4. At nearly a quarter of stops, the wait is worse than the average gap
 
-At **23.1%** of route reference points, Average Wait Time exceeds the *mean* headway at that same
-point — not half of it, the whole of it.
+At **23.4%** of route stops, Average Wait Time exceeds the *mean* headway at that same stop — not
+half of it, the whole of it.
 
 That is the arithmetic of bunching made concrete. More people are waiting during a long gap than a
 short one, so long gaps dominate what is experienced. A route promising "every 15 minutes" can
-deliver a 20-minute average wait at nearly one point in four without a single bus being late.
+deliver a 20-minute average wait at nearly one stop in four without a single bus being late.
 
 ## 5. The spread between routes is eightfold, and hides two different failures
 
@@ -140,36 +141,53 @@ erratic", never as "this route is bad at night".
 Every one of the eight least stable cells is a night cell. Every one of the most stable is an
 evening peak cell.
 
-## 7. The arbitrary 500 m stand-in was almost exactly right
+## 7. Waits are now measured at named stops — and the arbitrary 500 m stand-in had been nearly right
 
-Waits are measured at reference points every 500 m along the route, because the realtime feed
-carries no stops. The spacing was a guess — close enough to feel stop-like, round enough to
-reason about.
+Until the static feed arrived, waits were measured at reference points every 500 m along the route,
+because the realtime feed carries no stops. The spacing was a guess: close enough to feel stop-like,
+round enough to reason about.
 
-The static feed's 6,862 stops can now be placed on the same route paths
-(`analytics/route_stops.py`), which settles how good a guess it was. Across 65,245 stop placements
-on 1,866 routes:
+Crossings are now measured at the real stops, placed on each route's official path by
+`analytics/route_stops.py`. 1,856 of 1,866 routes switched over; the ten whose scheduled stop order
+disagrees with their own shape still fall back to the 500 m points rather than being measured at
+stops the geometry contradicts.
 
-| | |
-|---|---|
-| median gap between consecutive real stops | **492 m** |
-| the stand-in's spacing | **500 m** |
-| median distance from a stop to its route's path | **5 m** |
-| routes whose scheduled stop order agrees with the geometry | **99.5%** |
-| stops sitting more than 250 m off their route's path | **0** |
+**The numbers barely moved**, which is the point:
 
-Eight metres apart. The guess landed within 1.6% of the real median stop spacing, which means the
-published headways have been measured at very nearly stop granularity all along.
+| | 500 m points | real stops |
+|---|---|---|
+| reference points | 75,293 | 65,245 |
+| median gap between them | 500 m (exact) | **492 m** |
+| overall unevenness | 2.01× | **2.00×** |
+| night unevenness | 2.35× | **2.36×** |
+| gaps over 30 min | 27.3% | 26.9% |
+| points where wait beats the mean gap | 23.1% | 23.4% |
 
-This is luck as much as judgement, and it is worth being clear about which: nothing in the realtime
-feed could have told us the right spacing, and a guess of 200 m or 1 km would have been just as
-defensible at the time and considerably wrong. What the agreement does buy is confidence that
-switching to real stops will sharpen the *labels* — "the wait at Azadpur Terminal" instead of "the
-wait at km 7.5" — without moving the aggregate numbers much.
+Eight metres apart on median spacing, and every headline figure inside its own rounding. The guess
+landed within 1.6% of real stop spacing, so the published numbers had been measured at very nearly
+stop granularity all along.
 
-It also says something about the feed's two halves: the stops and the shapes were clearly drawn
-from the same survey, since a stop sits a median 5 m from its own route's line and not one of
-65,245 lands more than 250 m away.
+Worth being clear about what that is: luck as much as judgement. Nothing in the realtime feed could
+have told us the right spacing, and 200 m or 1 km would have been just as defensible at the time and
+considerably wrong.
+
+**What the switch does buy is a name.** "The longest evening wait on route 729UP is at Air Force HQ
+/ Subroto Park" is a sentence someone can act on; "at km 7.5" is not. 4,870 stops now carry enough
+traffic to score.
+
+Two things also improved on the way:
+
+- **Ambiguous points fell from 2.05% to 1.13%.** A real stop is less likely than an arbitrary point
+  to sit where a route doubles back on itself — stops are placed where people wait, not in the
+  middle of a flyover that passes under its own carriageway.
+- The stops and the shapes are clearly from one survey: a stop sits a median **5 m** from its own
+  route's line, not one of 65,245 lands more than 250 m away, and the scheduled stop order agrees
+  with the geometry on **99.5%** of routes.
+
+One caution the stop-level view introduces. A route carries plenty of headways, but a single stop
+in a single time band carries a median of **8** — 60 at most. Route-level figures are solid;
+stop-level ones are indicative, and the app's per-stop chart should be read as a shape along the
+route rather than as a measurement of any one stop.
 
 ## What these numbers are not
 

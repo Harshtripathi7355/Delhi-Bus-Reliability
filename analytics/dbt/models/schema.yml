@@ -21,8 +21,12 @@ models:
           - accepted_values:
               arguments: {values: [0, 1]}
       - name: ref_point_m
-        description: Distance of the point from the start of the route path, in metres.
+        description: Distance of the stop from the start of the route path, in metres.
         tests: [not_null]
+      - name: stop_name
+        description: >
+          The stop's name from the static feed. Null on the few routes whose scheduled stop
+          order disagrees with their shape; those fall back to a point every 500 m.
       - name: confidence
         description: >
           How long the fix gap behind the interpolation was: high is at most 90 s,
@@ -130,7 +134,7 @@ models:
             combination_of_columns: [route_id, stop_id, stop_sequence]
 
   - name: mart_point_wait
-    description: Average Wait Time per point on a route, by time band.
+    description: Average Wait Time per stop on a route, by time band.
     columns:
       - name: awt_min
         description: sum(h^2) / (2 sum(h)) in minutes. Not Excess Wait Time, which needs a schedule.

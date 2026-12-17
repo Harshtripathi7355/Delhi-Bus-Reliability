@@ -11,6 +11,7 @@ Distances are metres along the path in EPSG:32643, the same projection crossings
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Iterable, Sequence
 
 import numpy as np
@@ -35,19 +36,33 @@ def project(line: LineString) -> LineString:
 
 
 def flagged_spans(
-    ref_points_m: Iterable[float], length_m: float, spacing: float = SPACING_M
+    ref_points_m: Iterable[float],
+    length_m: float,
+    spacing: float = SPACING_M,
+    all_points_m: Iterable[float] | None = None,
 ) -> list[tuple[float, float]]:
-    """Merge each flagged point's half-spacing neighbourhood into non-overlapping spans.
+    """Merge each flagged point's neighbourhood into non-overlapping spans.
 
-    A reference point stands for the stretch nearer to it than to its neighbours, so each one
-    covers half a spacing either side. Neighbouring flagged points therefore join up, which is
-    the common case: a route doubles back over a kilometre, not over one point.
+    A reference point stands for the stretch nearer to it than to its neighbours. Give
+    `all_points_m` -- every reference point on the route, flagged or not -- and each span runs to
+    the midpoint between the point and each neighbour, which is what that sentence actually means.
+    Without it each point falls back to half a `spacing` either side, which was exact when points
+    were evenly spaced and is an approximation now that they are real stops: stops cluster in the
+    centre of town and thin out towards the terminals.
+
+    Neighbouring flagged points join up, which is the common case: a route doubles back over a
+    kilometre, not over one stop.
     """
     half = spacing / 2.0
+    neighbours = sorted(float(p) for p in all_points_m) if all_points_m is not None else None
     spans: list[list[float]] = []
     for point in sorted(float(p) for p in ref_points_m):
-        lo = max(0.0, point - half)
-        hi = min(length_m, point + half)
+        if neighbours:
+            lo_bound, hi_bound = _midpoints(point, neighbours, half)
+        else:
+            lo_bound, hi_bound = point - half, point + half
+        lo = max(0.0, lo_bound)
+        hi = min(length_m, hi_bound)
         if hi <= lo:
             continue
         if spans and lo <= spans[-1][1] + 1e-6:
@@ -57,11 +72,26 @@ def flagged_spans(
     return [(lo, hi) for lo, hi in spans]
 
 
+def _midpoints(point: float, neighbours: list[float], half: float) -> tuple[float, float]:
+    """Half way to the previous reference point and half way to the next.
+
+    At either end of the route there is no neighbour on that side, so the fallback half-spacing
+    is used there rather than running the span to the terminus.
+    """
+    i = bisect_left(neighbours, point)
+    before = neighbours[i - 1] if i > 0 else None
+    after = neighbours[i + 1] if i + 1 < len(neighbours) else None
+    lo = (point + before) / 2.0 if before is not None else point - half
+    hi = (point + after) / 2.0 if after is not None else point + half
+    return lo, hi
+
+
 def span_paths(
     line: LineString,
     ref_points_m: Iterable[float],
     spacing: float = SPACING_M,
     step_m: float = STEP_M,
+    all_points_m: Iterable[float] | None = None,
 ) -> list[list[Sequence[float]]]:
     """Lon/lat coordinate lists for the flagged stretches, ready for a pydeck PathLayer.
 
@@ -70,7 +100,7 @@ def span_paths(
     """
     metric = project(line)
     out: list[list[Sequence[float]]] = []
-    for lo, hi in flagged_spans(ref_points_m, metric.length, spacing):
+    for lo, hi in flagged_spans(ref_points_m, metric.length, spacing, all_points_m):
         along = np.append(np.arange(lo, hi, step_m), hi)
         xy = shapely.get_coordinates(shapely.line_interpolate_point(metric, along))
         lon, lat = TO_WGS84.transform(xy[:, 0], xy[:, 1])

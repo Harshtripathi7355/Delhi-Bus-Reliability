@@ -4,15 +4,24 @@ Working notes for whoever picks this up next. Updated 2026-12-17, ~07:40 IST.
 
 ## Where this stands
 
-Everything is migrated to the static feed's route identity and rebuilt on **29 hours** of feed
-across three service days. All documents are current: README, `findings.md`, `data_profile.md`,
-`route_identity.md`, the new `repeatability.md`, and the app's method tab. No staleness banners
-remain. 46 dbt nodes green, 168 tests passing.
+Everything is on the static feed's route identity, the operator's own route shapes, and — as of
+2026-12-17 night — the **real stops**. 29 hours of feed over three service days. All documents are
+current; no staleness banners remain. 52 dbt nodes green, 211 tests passing, CI green.
 
-**The result worth knowing:** unevenness rises monotonically through the day — 1.68x at dawn,
-1.96x in the evening peak, **2.35x at night** — which is the opposite of what traffic would
-predict. And the night's route ranking does not reproduce between days (Spearman 0.21) while the
-evening peak's partly does (0.50). See `findings.md` sections 2 and 6.
+**Three results worth knowing:**
+
+1. Unevenness rises monotonically through the day — 1.67x at dawn, 1.96x evening peak, **2.36x at
+   night** — the opposite of what traffic would predict (`findings.md` section 2).
+2. The night's route ranking does not reproduce between days (Spearman 0.21) while the evening
+   peak's partly does (0.50), so night figures mean "nights are erratic", not "this route is bad at
+   night" (`findings.md` section 6, `repeatability.md`).
+3. Switching from 500 m reference points to real stops moved every headline figure by less than its
+   own rounding, because real stops sit a median 492 m apart. The arbitrary guess had been right to
+   within 1.6% (`findings.md` section 7).
+
+**Open, and all of it needs the user or needs time** — see "Next, in order" below. The biggest
+single gain left is more recording; the biggest single gap is that nobody has stood at a stop with
+a notebook.
 
 ## First, 30 seconds of checks
 
@@ -54,7 +63,7 @@ method tab were updated together and agree.
 ```powershell
 uv run python -m analytics.static_gtfs      # static GTFS zip -> dim_* parquet
 uv run python -m analytics.route_shapes     # official route paths + observed fit
-uv run python -m analytics.route_stops      # real stops placed on those paths
+uv run python -m analytics.route_stops      # real stops placed on those paths (crossings need these)
 uv run python -m ingest.to_parquet          # raw -> bronze
 uv run python -m analytics.silver           # bronze (+ recordings) -> silver
 uv run python -m analytics.route_geometry   # route paths from GPS
@@ -91,7 +100,10 @@ Everything left either needs the user or needs time.
 3. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
    kill the Spark job, stop Postgres under the live sink). **Ask the user first** — these are the
    heavy runs, and the laptop has no GPU and 16 GB.
-4. **Switch crossings over to real stops.** The groundwork is done and tested:
+4. ~~Switch crossings over to real stops.~~ **Done 2026-12-17 night.** What is left at stop level:
+   a single stop in a single time band carries a median of only 8 headways (60 at most), so
+   stop-level figures are indicative where route-level ones are solid. More recording is the only
+   fix. The old plan, kept for the record:
    - `analytics/route_stops.py` places all 6,862 stops on the official paths — 65,245 placements,
      99.5% of routes with stop order agreeing with the geometry, median 5 m off the line.
      Exposed as `stg_route_stops`.

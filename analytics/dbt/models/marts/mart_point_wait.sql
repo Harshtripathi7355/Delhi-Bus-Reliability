@@ -1,4 +1,4 @@
--- Average Wait Time at each point on each route, by time band.
+-- Average Wait Time at each stop on each route, by time band.
 --
 --     AWT = sum(h^2) / (2 * sum(h))
 --
@@ -10,6 +10,8 @@ select
     service_date,
     route_id,
     ref_point_m,
+    any_value(stop_id)   as stop_id,
+    any_value(stop_name) as stop_name,
     time_band,
     count(*)                                               as headways,
     count(distinct vehicle_id)                             as buses,
@@ -18,5 +20,5 @@ select
     round(quantile_cont(headway_s, 0.5) / 60.0, 2)         as median_headway_min,
     round(max(headway_s) / 60.0, 2)                        as max_headway_min
 from {{ ref('fct_headways') }}
-group by 1, 2, 3, 4
+group by service_date, route_id, ref_point_m, time_band
 having count(*) >= {{ var('min_headways_per_point') }}

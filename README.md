@@ -4,10 +4,10 @@ Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes wh
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.
 
-> **The headline:** across **968 route directions** (581 distinct bus numbers) and **738,804
-> measured gaps between buses**, a passenger waits **2.0× longer** than the same buses evenly
-> spaced would require. **10.8%** of gaps are under two minutes — buses arriving in pairs — while
-> **27.3%** are over half an hour.
+> **The headline:** across **958 route directions** (575 distinct bus numbers) and **645,416
+> measured gaps between buses at named stops**, a passenger waits **2.0× longer** than the same
+> buses evenly spaced would require. **10.9%** of gaps are under two minutes — buses arriving in
+> pairs — while **26.9%** are over half an hour.
 >
 > And unevenness **rises through the day**, from 1.68× at dawn to **2.35× at night** — the opposite
 > of what traffic would predict.
@@ -98,11 +98,14 @@ finally be checked:
   **96.4% within 30 s**, over 41,500 crossings. The flag above accounts for **68% of the error tail**:
   on the crossings the pipeline keeps, mean error falls from 9.4 s to 5.9 s and the share off by over
   a minute from 1.49% to 0.53% ([docs/validation.md](docs/validation.md)).
-- Reference points every 500 m still stand in for stops, but the stand-in turns out to have been
-  almost exactly right: the static feed's **6,862 real stops**, placed on these same paths, sit a
-  median **492 m** apart. They are loaded (`stg_route_stops`) and not yet used for arrivals;
-  switching over is a change of input, not of method, and will buy named stops rather than
-  different answers.
+- **Waits are measured at the real stops.** The static feed's 6,862 stops are placed on these same
+  paths (`analytics/route_stops.py`): a stop sits a median 5 m from its route's line, and the
+  scheduled stop order agrees with the geometry on 99.5% of routes. The ten routes where it does
+  not fall back to a point every 500 m.
+- The 500 m stand-in they replaced had been **almost exactly right** — real stops sit a median
+  492 m apart, and every headline figure moved by less than its own rounding when the switch was
+  made (findings.md section 7). What the switch bought is a name: "the longest evening wait on
+  729UP is at Air Force HQ / Subroto Park", not "at km 7.5".
 
 ## Running it
 
@@ -190,7 +193,7 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 | 0 | Feed access, recorder, profiling | ✅ 6.06M fixes over 29 h, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 1,866 official paths, 1,206,896 crossings, 46 dbt nodes green, interpolation median error 2.3 s |
+| 3 | Route geometry, crossings, dbt marts | ✅ 1,866 official paths, 1,038,872 crossings at real stops, 52 dbt nodes green |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
 | 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |

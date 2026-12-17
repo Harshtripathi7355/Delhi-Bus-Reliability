@@ -11,9 +11,11 @@
 select
     route_id,
     ref_point_m,
+    any_value(stop_id)   as stop_id,
+    any_value(stop_name) as stop_name,
     bool_or(ambiguous)                                      as ambiguous,
     count(*)                                                as crossings,
     count(*) filter (where confidence in ('high', 'medium')) as usable_crossings,
     count(distinct vehicle_id)                              as buses
 from {{ ref('stg_crossings') }}
-group by 1, 2
+group by route_id, ref_point_m

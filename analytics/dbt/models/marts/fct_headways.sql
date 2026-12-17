@@ -21,6 +21,8 @@ ordered as (
         service_date,
         route_id,
         ref_point_m,
+        stop_id,
+        stop_name,
         time_band,
         trip_id,
         vehicle_id,

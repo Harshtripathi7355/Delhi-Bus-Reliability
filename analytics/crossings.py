@@ -2,7 +2,10 @@
 
 The feed gives positions, not arrivals. This is the plan's arrival inference, with one change
 forced by the data: the feed has no stops, so instead of stops the route is cut into reference
-points every `--spacing` metres along the official path from `analytics.route_shapes`.
+**real stops**, taken from the static feed and placed on the official path by
+`analytics.route_stops`. Routes whose scheduled stop order disagrees with their shape fall back to
+reference points every `--spacing` metres, which is what every route used before the static feed
+arrived.
 
 For every consecutive pair of fixes of a trip, with distances along the route d1 -> d2 and times
 t1 -> t2, each reference point d with d1 < d <= d2 is crossed at
@@ -20,8 +23,11 @@ along the route, and a crossing there can be minutes out. Those reference points
 from the geometry alone and marked `ambiguous`; downstream they are excluded from headways. This is
 the 1.4% error tail that `analytics.validate_interpolation` turned up.
 
-Swapping reference points for real stops later is a change of input, not of method: when static
-GTFS arrives, project the stops onto the same line and keep everything below.
+Swapping reference points for real stops was a change of input, not of method: `crossings_at`
+takes the reference distances as data, so the stops went in without the interpolation changing.
+The stand-in it replaced was a flat 500 m, and real stops turn out to sit a median 492 m apart
+(docs/findings.md section 7), so the aggregate numbers barely moved -- what this buys is a stop
+with a name.
 
     python -m analytics.crossings --out data/marts/crossings.parquet
 """
@@ -66,6 +72,8 @@ SCHEMA = pa.schema(
         ("route_key", pa.string()),
         ("direction_id", pa.int8()),
         ("ref_point_m", pa.float32()),
+        ("stop_id", pa.string()),
+        ("stop_name", pa.string()),
         ("trip_id", pa.string()),
         ("vehicle_id", pa.string()),
         ("crossing_ts", pa.float64()),
@@ -183,8 +191,40 @@ def _confidence(gap_s: np.ndarray) -> np.ndarray:
     return np.where(gap_s <= CONF_HIGH_S, "high", np.where(gap_s <= CONF_MED_S, "medium", "low"))
 
 
+def load_stops(
+    con: duckdb.DuckDBPyConnection, stops_path: str
+) -> dict[str, tuple[np.ndarray, list[str], list[str]]]:
+    """Each route's usable stops as (distance along the path, stop_id, stop_name), in path order.
+
+    Only routes whose scheduled stop order agrees with the geometry are returned -- 99.5% of them.
+    A route left out falls back to the 500 m stand-in, because measuring a headway at stops the
+    shape disagrees about would pair the wrong buses.
+
+    Sorted by distance, not by `stop_sequence`: `crossings_at` needs ascending references, and on
+    an agreeing route the two orders are the same anyway.
+    """
+    if not Path(stops_path).exists():
+        log.warning("%s is missing; falling back to reference points every %.0f m",
+                    stops_path, SPACING_M)
+        return {}
+    rows = con.execute(f"""
+        select route_id,
+               list(ref_point_m order by ref_point_m) as along,
+               list(stop_id     order by ref_point_m) as ids,
+               list(stop_name   order by ref_point_m) as names
+        from read_parquet('{stops_path}')
+        where usable
+        group by 1
+    """).fetchall()
+    return {r[0]: (np.asarray(r[1], dtype=float), list(r[2]), list(r[3])) for r in rows}
+
+
 def build(
-    con: duckdb.DuckDBPyConnection, silver_glob: str, geometry_path: str, spacing: float
+    con: duckdb.DuckDBPyConnection,
+    silver_glob: str,
+    geometry_path: str,
+    spacing: float,
+    stops_path: str | None = None,
 ) -> pa.Table:
     routes = con.execute(
         f"SELECT route_id, route_key, direction_id, wkt_wgs84 "
@@ -192,6 +232,9 @@ def build(
         "WHERE confidence = 'good' ORDER BY route_id"
     ).fetchall()
     log.info("%d route directions with a usable official path", len(routes))
+    stops_by_route = load_stops(con, stops_path) if stops_path else {}
+    if stops_path:
+        log.info("%d routes have a usable stop list", len(stops_by_route))
     # Materialise once and sort by route: a view would rescan every parquet file for each of
     # the thousand-odd routes, which is what made a full build take the best part of an hour.
     log.info("materialising fixes ...")
@@ -206,15 +249,30 @@ def build(
 
     chunks: list[pa.Table] = []
     total = off_route = 0
-    n_ambig_pts = n_ref_pts = 0
+    n_ambig_pts = n_ref_pts = n_stop_routes = 0
     for i, (route_id, route_key, direction_id, wkt) in enumerate(routes, 1):
         line_wgs = shapely.from_wkt(wkt)
         line = LineString([TO_M.transform(x, y) for x, y in line_wgs.coords])
-        # Indices, not metres: both sides are multiples of `spacing`, but only exactly so in
-        # real arithmetic.
-        ambig = set(np.round(ambiguous_points(line, spacing) / spacing).astype(np.int64).tolist())
+        stop_list = stops_by_route.get(route_id)
+        if stop_list is not None:
+            route_refs, stop_ids, stop_names = stop_list
+            at_stops = True
+        else:
+            # The stand-in: a point every `spacing` metres. Used for routes with no usable stop
+            # list, and when no stop file is given at all.
+            route_refs = np.arange(spacing, line.length + 1e-9, spacing)
+            stop_ids = stop_names = None
+            at_stops = False
+        if route_refs.size == 0:
+            continue
+        # Matched on index, not on metres: a float distance never compares equal twice.
+        ambig_idx = np.flatnonzero(
+            np.isin(route_refs, ambiguous_among(line, route_refs))
+        )
+        ambig = set(ambig_idx.tolist())
         n_ambig_pts += len(ambig)
-        n_ref_pts += int(line.length // spacing)
+        n_ref_pts += int(route_refs.size)
+        n_stop_routes += int(at_stops)
         df = con.execute(
             "SELECT service_date, trip_id, vehicle_id, vehicle_ts, lat, lon FROM fixes "
             "WHERE route_id = ? ORDER BY trip_id, vehicle_ts",
@@ -234,8 +292,8 @@ def build(
 
         refs, tss, gaps, trips, vehs, dates = [], [], [], [], [], []
         for trip_id, g in df.groupby("trip_id", sort=False):
-            r, t, gp = crossings_for_trip(
-                g["dist"].to_numpy(), g["vehicle_ts"].to_numpy(dtype=np.float64), spacing
+            r, t, gp = crossings_at(
+                g["dist"].to_numpy(), g["vehicle_ts"].to_numpy(dtype=np.float64), route_refs
             )
             if r.size:
                 refs.append(r)
@@ -247,6 +305,9 @@ def build(
         if not refs:
             continue
         ref_all, gap_all = np.concatenate(refs), np.concatenate(gaps)
+        # Which reference each crossing landed on, so the stop's name and its ambiguity flag can
+        # be looked up without comparing floats.
+        idx_all = np.searchsorted(route_refs, ref_all)
         chunks.append(
             pa.Table.from_pydict(
                 {
@@ -257,13 +318,21 @@ def build(
                     # have a null direction, which an int8 numpy array cannot hold.
                     "direction_id": pa.array([direction_id] * ref_all.size, pa.int8()),
                     "ref_point_m": pa.array(ref_all, pa.float32()),
+                    "stop_id": pa.array(
+                        [stop_ids[k] for k in idx_all] if stop_ids else [None] * ref_all.size,
+                        pa.string(),
+                    ),
+                    "stop_name": pa.array(
+                        [stop_names[k] for k in idx_all] if stop_names else [None] * ref_all.size,
+                        pa.string(),
+                    ),
                     "trip_id": pa.array(np.concatenate(trips), pa.string()),
                     "vehicle_id": pa.array(np.concatenate(vehs), pa.string()),
                     "crossing_ts": pa.array(np.concatenate(tss), pa.float64()),
                     "gap_s": pa.array(gap_all, pa.int32()),
                     "confidence": pa.array(_confidence(gap_all), pa.string()),
                     "ambiguous": pa.array(
-                        np.isin(np.round(ref_all / spacing).astype(np.int64), list(ambig)),
+                        np.isin(idx_all, list(ambig)) if ambig else np.zeros(ref_all.size, bool),
                         pa.bool_(),
                     ),
                 },
@@ -280,6 +349,8 @@ def build(
     if n_ref_pts:
         log.info("reference points where the path passes close to itself: %d of %d (%.2f%%)",
                  n_ambig_pts, n_ref_pts, 100 * n_ambig_pts / n_ref_pts)
+    log.info("routes measured at real stops: %d of %d (the rest fall back to every %.0f m)",
+             n_stop_routes, len(routes), spacing)
     return pa.concat_tables(chunks) if chunks else SCHEMA.empty_table()
 
 
@@ -288,13 +359,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--silver", default="data/silver/**/*.parquet")
     ap.add_argument("--geometry", default="data/marts/route_shapes.parquet")
     ap.add_argument("--out", default="data/marts/crossings.parquet")
-    ap.add_argument("--spacing", type=float, default=SPACING_M)
+    ap.add_argument("--spacing", type=float, default=SPACING_M,
+                    help="fallback spacing for routes with no usable stop list")
+    ap.add_argument("--stops", default="data/marts/route_stops.parquet",
+                    help="real stops to measure at; --no-stops to use the spacing everywhere")
+    ap.add_argument("--no-stops", dest="stops", action="store_const", const=None)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     con = duckdb.connect()
     con.execute("PRAGMA threads=2")
-    table = build(con, args.silver, args.geometry, args.spacing)
+    table = build(con, args.silver, args.geometry, args.spacing, args.stops)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(table, args.out, compression="zstd")
     log.info("wrote %s: %d crossings", args.out, table.num_rows)

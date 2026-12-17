@@ -256,12 +256,13 @@ with tab_route:
 
     st.subheader("Where on the route the waiting happens")
     points = query("""
-        SELECT ref_point_m / 1000.0 AS km_from_start, time_band, awt_min, median_headway_min
+        SELECT ref_point_m / 1000.0 AS km_from_start, stop_name, time_band, awt_min,
+               median_headway_min
         FROM mart_point_wait WHERE route_id = ? ORDER BY ref_point_m
     """, (rid,))
     all_points = query(
-        "SELECT ref_point_m / 1000.0 AS km_from_start, ambiguous FROM mart_route_points "
-        "WHERE route_id = ? ORDER BY ref_point_m",
+        "SELECT ref_point_m / 1000.0 AS km_from_start, stop_name, ambiguous "
+        "FROM mart_route_points WHERE route_id = ? ORDER BY ref_point_m",
         (rid,),
     )
     if points.empty:
@@ -275,10 +276,18 @@ with tab_route:
         st.line_chart(
             chart, x_label="km from the start of the route", y_label="wait (min)",
         )
+        # The worst stop, by name, is the thing a reader can act on.
+        worst = points.loc[points["awt_min"].idxmax()] if not points.empty else None
+        if worst is not None and isinstance(worst.get("stop_name"), str):
+            st.caption(
+                f"Longest wait on this route: **{worst['stop_name']}**, "
+                f"{worst['awt_min']:.1f} min at {worst['km_from_start']:.1f} km "
+                f"({band_label(worst['time_band'])})."
+            )
         missing = int(chart.isna().all(axis=1).sum())
         if missing:
             st.caption(
-                f"The line breaks at {missing} of this route's {len(chart)} reference points: "
+                f"The line breaks at {missing} of this route's {len(chart)} stops: "
                 "either too few buses crossed them, or the path passes close to itself there and "
                 "the crossing cannot be told apart. The map below marks the second kind."
             )
@@ -299,7 +308,13 @@ with tab_route:
             "WHERE route_id = ? AND ambiguous ORDER BY ref_point_m",
             (rid,),
         )
-        dropped = route_map.span_paths(line, flagged["ref_point_m"].tolist())
+        every_point = query(
+            "SELECT ref_point_m FROM mart_route_points WHERE route_id = ? ORDER BY ref_point_m",
+            (rid,),
+        )["ref_point_m"].tolist()
+        dropped = route_map.span_paths(
+            line, flagged["ref_point_m"].tolist(), all_points_m=every_point
+        )
         layers = [pdk.Layer(
             "PathLayer",
             data=[{"path": coords}],
@@ -336,18 +351,20 @@ with tab_route:
         )
         if dropped:
             share = route_map.flagged_share(
-                route_map.flagged_spans(flagged["ref_point_m"].tolist(), float(g.length_m)),
+                route_map.flagged_spans(
+                    flagged["ref_point_m"].tolist(), float(g.length_m),
+                    all_points_m=every_point,
+                ),
                 float(g.length_m),
             )
             st.caption(
                 f"**Grey** marks the {share:.0f}% of this route where the path comes back close "
-                "to itself. A bus there could be on either strand, so no gap is measured and the "
-                "chart above has no line over those stretches."
+                "to itself. A bus there could be on either strand, so no gap is measured at "
+                "those stops and the chart above breaks over them."
             )
         else:
             st.caption(
-                "This route never comes back close to itself, so every reference point on it "
-                "is measured."
+                "This route never comes back close to itself, so every stop on it is measured."
             )
 
 with tab_board:
@@ -384,10 +401,13 @@ turned into reliability metrics:
 2. **Routes are named, not computed.** The realtime feed sends a bare numeric id; the static feed
    says that id 1 is `102ADOWN` and id 4 is `102AUP`. Until it arrived the pairing had to be
    guessed arithmetically, and the guess merged unrelated routes — see `docs/route_identity.md`.
-3. **Reference points every 500 m** stand in for bus stops. The time a bus passed each point is
-   interpolated between its two surrounding GPS fixes. Points where the route path passes close
-   to itself are dropped — grey on the route map — because a position there cannot be placed on
-   one strand or the other.
+3. **Waits are measured at the real stops.** The static feed's 6,862 stops are placed on each
+   route's official path, and the time a bus passed each one is interpolated between its two
+   surrounding GPS fixes. Stops where the route path passes close to itself are dropped — grey on
+   the route map — because a position there cannot be placed on one strand or the other. The few
+   routes whose scheduled stop order disagrees with their shape fall back to a point every 500 m,
+   which is what every route used before the static feed arrived — and which turned out to be
+   within 8 m of the real median stop spacing.
 4. **Headway** is the gap between one bus and the next at the same point.
 5. **What you actually wait** is Average Wait Time, `sum(h²) / (2 × sum(h))`, for a passenger
    arriving at a random moment.
@@ -401,8 +421,8 @@ turned into reliability metrics:
   and the nearest scheduled start is a median 5 minutes away. Matching them would be a guess, so
   there is still no Excess Wait Time, no on-time performance, and no count of trips that never ran.
 - **Not all of Delhi.** The feed carries cluster buses; DTC buses are listed as coming later.
-- **Not stops.** Points every 500 m are a stand-in. The static feed's 6,862 real stops are loaded
-  but not yet used for arrivals, so a point may still sit between two of them.
+- **Not boardings.** A crossing is when a bus passed a stop, not whether it stopped, opened its
+  doors, or had room. The feed cannot see any of that.
 - **Not a long record.** 18 hours so far: one evening peak, part of a midday, two partial nights,
   and no morning at all. Nothing has been seen twice in the same time band, so no figure here can
   yet be called a route's normal behaviour.

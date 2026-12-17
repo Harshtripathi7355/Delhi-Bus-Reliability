@@ -37,8 +37,9 @@ from shapely import LineString
 from analytics.crossings import (
     MAX_OFF_ROUTE_M,
     SPACING_M,
-    ambiguous_points,
-    crossings_for_trip,
+    ambiguous_among,
+    crossings_at,
+    load_stops,
 )
 
 log = logging.getLogger("validate")
@@ -51,12 +52,12 @@ KEEP_EVERY = (2, 3)  # drop every other fix, then two in three
 
 
 def compare_trip(
-    dist: np.ndarray, ts: np.ndarray, keep_every: int, spacing: float,
+    dist: np.ndarray, ts: np.ndarray, keep_every: int, refs: np.ndarray,
     ambig: set[int] | None = None,
 ) -> pd.DataFrame:
     """Reference crossings vs crossings from every `keep_every`-th fix, joined on the point."""
-    ref_p, ref_t, _ = crossings_for_trip(dist, ts, spacing)
-    sp_p, sp_t, sp_gap = crossings_for_trip(dist[::keep_every], ts[::keep_every], spacing)
+    ref_p, ref_t, _ = crossings_at(dist, ts, refs)
+    sp_p, sp_t, sp_gap = crossings_at(dist[::keep_every], ts[::keep_every], refs)
     if ref_p.size == 0 or sp_p.size == 0:
         return pd.DataFrame()
     ref = pd.DataFrame({"ref_point_m": ref_p, "t_ref": ref_t})
@@ -64,12 +65,13 @@ def compare_trip(
     both = ref.merge(sparse, on="ref_point_m", how="inner")
     both["abs_err_s"] = (both["t_sparse"] - both["t_ref"]).abs()
     both["keep_every"] = keep_every
-    idx = np.round(both["ref_point_m"].to_numpy() / spacing).astype(np.int64)
+    idx = np.searchsorted(refs, both["ref_point_m"].to_numpy())
     both["ambiguous"] = np.isin(idx, list(ambig)) if ambig else False
     return both
 
 
-def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float) -> pd.DataFrame:
+def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float,
+        stops_path: str | None = None) -> pd.DataFrame:
     con = duckdb.connect()
     con.execute("PRAGMA threads=2")
     routes = con.execute(
@@ -83,12 +85,24 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float) -
         WHERE reject_reason IS NULL AND route_id IS NOT NULL
         ORDER BY route_id, trip_id, vehicle_ts
     """)
+    # The same stops the pipeline measures at, so this validates what ships rather than a
+    # spacing nothing uses any more.
+    stops_by_route = load_stops(con, stops_path) if stops_path else {}
 
     out: list[pd.DataFrame] = []
     dense_trips = 0
     for route_id, wkt in routes:
         line = LineString([TO_M.transform(x, y) for x, y in shapely.from_wkt(wkt).coords])
-        ambig = set(np.round(ambiguous_points(line, spacing) / spacing).astype(np.int64).tolist())
+        stop_list = stops_by_route.get(route_id)
+        route_refs = (
+            stop_list[0] if stop_list is not None
+            else np.arange(spacing, line.length + 1e-9, spacing)
+        )
+        if route_refs.size == 0:
+            continue
+        ambig = set(
+            np.flatnonzero(np.isin(route_refs, ambiguous_among(line, route_refs))).tolist()
+        )
         df = con.execute(
             "SELECT trip_id, vehicle_ts, lat, lon FROM fixes "
             "WHERE route_id = ? ORDER BY trip_id, vehicle_ts",
@@ -106,7 +120,7 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float) -
                 continue
             dense_trips += 1
             for keep in KEEP_EVERY:
-                res = compare_trip(g["dist"].to_numpy(), ts, keep, spacing, ambig)
+                res = compare_trip(g["dist"].to_numpy(), ts, keep, route_refs, ambig)
                 if not res.empty:
                     out.append(res)
     log.info("%d densely reported trips compared", dense_trips)
@@ -197,12 +211,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--silver", default="data/silver/**/*.parquet")
     ap.add_argument("--geometry", default="data/marts/route_shapes.parquet")
     ap.add_argument("--max-routes", type=int, default=60)
-    ap.add_argument("--spacing", type=float, default=SPACING_M)
+    ap.add_argument("--spacing", type=float, default=SPACING_M,
+                    help="fallback spacing for routes with no usable stop list")
+    ap.add_argument("--stops", default="data/marts/route_stops.parquet")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    df = run(args.silver, args.geometry, args.max_routes, args.spacing)
+    df = run(args.silver, args.geometry, args.max_routes, args.spacing, args.stops)
     text = report(df, f" from the {args.max_routes} busiest route directions")
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

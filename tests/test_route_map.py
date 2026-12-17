@@ -113,3 +113,48 @@ def test_projection_preserves_length_to_within_a_tenth_of_a_percent():
     lon, lat = route_map.TO_WGS84.transform(xy[:, 0], xy[:, 1])
     back = route_map.project(LineString(np.column_stack([lon, lat])))
     assert back.length == pytest.approx(metric.length, rel=1e-3)
+
+
+# --- spans when the reference points are real stops, unevenly spaced -------------------------
+
+
+class TestSpansFromNeighbours:
+    def test_a_span_runs_to_the_midpoint_of_each_neighbour(self):
+        # Stops at 1000, 1200 and 2000. The flagged one at 1200 reaches 1100 and 1600.
+        spans = route_map.flagged_spans(
+            [1_200], 10_000, all_points_m=[1_000, 1_200, 2_000]
+        )
+        assert spans == [(1_100.0, 1_600.0)]
+
+    def test_closely_spaced_stops_give_a_narrow_span(self):
+        # Without neighbours this would be a 500 m span; the stops are 100 m apart.
+        spans = route_map.flagged_spans([500], 10_000, all_points_m=[400, 500, 600])
+        assert spans == [(450.0, 550.0)]
+
+    def test_widely_spaced_stops_give_a_wide_span(self):
+        spans = route_map.flagged_spans([5_000], 20_000, all_points_m=[1_000, 5_000, 9_000])
+        assert spans == [(3_000.0, 7_000.0)]
+
+    def test_the_first_stop_falls_back_on_its_outer_side(self):
+        # No neighbour before it, so the half-spacing is used on that side only.
+        spans = route_map.flagged_spans([1_000], 10_000, all_points_m=[1_000, 2_000])
+        assert spans == [(750.0, 1_500.0)]
+
+    def test_the_last_stop_falls_back_on_its_outer_side(self):
+        spans = route_map.flagged_spans([2_000], 10_000, all_points_m=[1_000, 2_000])
+        assert spans == [(1_500.0, 2_250.0)]
+
+    def test_without_neighbours_the_old_half_spacing_is_used(self):
+        assert route_map.flagged_spans([2_000], 10_000) == [(1_750.0, 2_250.0)]
+
+    def test_adjacent_flagged_stops_still_merge(self):
+        spans = route_map.flagged_spans(
+            [1_200, 2_000], 10_000, all_points_m=[1_000, 1_200, 2_000, 3_000]
+        )
+        assert spans == [(1_100.0, 2_500.0)]
+
+    def test_span_paths_passes_the_neighbours_through(self):
+        line = straight_line_north(0.5)
+        narrow = route_map.span_paths(line, [1_200], all_points_m=[1_100, 1_200, 1_300])
+        wide = route_map.span_paths(line, [1_200], all_points_m=[0, 1_200, 5_000])
+        assert len(narrow[0]) < len(wide[0])

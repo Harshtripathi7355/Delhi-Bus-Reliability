@@ -9,19 +9,19 @@ of them measures nothing.
 
 ## 1. How much can be compared at all
 
-Of **1,892** (route, band) cells thick enough to use, **577** were seen on more than one day (30.5%).
+Of **1,852** (route, band) cells thick enough to use, **548** were seen on more than one day (29.6%).
 
 | time band | days seen | cells |
 |---|---|---|
-| Early (04-07) | 1 | 241 |
+| Early (04-07) | 1 | 237 |
 | Early (04-07) | 2 | 2 |
-| Morning peak (07-11) | 1 | 355 |
+| Morning peak (07-11) | 1 | 352 |
 | Morning peak (07-11) | 2 | 2 |
-| Midday (11-16) | 1 | 107 |
-| Evening peak (16-21) | 1 | 364 |
-| Evening peak (16-21) | 2 | 423 |
-| Night (21-04) | 1 | 248 |
-| Night (21-04) | 2 | 150 |
+| Midday (11-16) | 1 | 102 |
+| Evening peak (16-21) | 1 | 359 |
+| Evening peak (16-21) | 2 | 407 |
+| Night (21-04) | 1 | 254 |
+| Night (21-04) | 2 | 137 |
 
 ## 2. How far a route moves between days
 
@@ -31,10 +31,10 @@ Range between a cell's best and worst day, as a share of its own mean wait:
 |---|---|
 | p25 | 15% |
 | p50 | 33% |
-| p75 | 57% |
+| p75 | 56% |
 | p90 | 78% |
 
-Median **33%**, over 577 repeated cells.
+Median **33%**, over 548 repeated cells.
 
 In plain terms: the typical route's wait moves by about 33% of itself between one day and the next. A route reported at 20 minutes might be 17–23 minutes on any given day.
 
@@ -42,27 +42,27 @@ In plain terms: the typical route's wait moves by about 33% of itself between on
 
 | route | band | days | mean wait | best day | worst day | spread |
 |---|---|---|---|---|---|---|
-| 0901(NS)DOWN | Night (21-04) | 2 | 17.8 min | 4.5 | 31.0 | 150% |
-| 411LNKSTLUP | Night (21-04) | 2 | 18.2 min | 7.0 | 29.3 | 122% |
-| 801STL-KAP-DWS-22DOWN | Night (21-04) | 2 | 5.9 min | 2.3 | 9.5 | 121% |
-| 534UP | Night (21-04) | 2 | 18.8 min | 8.1 | 29.5 | 114% |
-| 849STLDOWN | Night (21-04) | 2 | 14.1 min | 6.2 | 22.0 | 112% |
-| 889STL-RHND-2DOWN | Night (21-04) | 2 | 16.4 min | 7.3 | 25.5 | 111% |
-| ML06DOWN | Night (21-04) | 2 | 19.6 min | 8.8 | 30.4 | 110% |
-| 356STL-DWS-22UP | Night (21-04) | 2 | 11.1 min | 5.0 | 17.2 | 110% |
+| 0901(NS)DOWN | Night (21-04) | 2 | 17.3 min | 4.3 | 30.3 | 150% |
+| ML06DOWN | Night (21-04) | 2 | 21.1 min | 9.0 | 33.2 | 114% |
+| 889STL-RHND-2DOWN | Night (21-04) | 2 | 15.2 min | 6.5 | 23.9 | 114% |
+| 356STL-DWS-22UP | Night (21-04) | 2 | 11.5 min | 5.0 | 18.0 | 113% |
+| 411LNKSTLUP | Night (21-04) | 2 | 15.9 min | 7.1 | 24.8 | 111% |
+| VASANT VIHAR METRO STATION - ANDHERIA BAGH MORE / CHHATARPUR METRO STATION  UP | Evening peak (16-21) | 2 | 28.1 min | 12.8 | 43.5 | 109% |
+| 311ADOWN | Evening peak (16-21) | 2 | 20.6 min | 9.6 | 31.6 | 107% |
+| D-0501DOWN | Night (21-04) | 2 | 16.3 min | 8.1 | 24.6 | 101% |
 
 **Most stable routes** — a figure for these can be quoted:
 
 | route | band | days | mean wait | best day | worst day | spread |
 |---|---|---|---|---|---|---|
-| 974DOWN | Evening peak (16-21) | 2 | 21.5 min | 21.5 | 21.6 | 0% |
-| 926UP | Evening peak (16-21) | 2 | 10.7 min | 10.7 | 10.7 | 0% |
-| 990EXTUP | Evening peak (16-21) | 2 | 13.7 min | 13.7 | 13.7 | 0% |
-| 479UP | Evening peak (16-21) | 2 | 13.3 min | 13.3 | 13.3 | 0% |
-| 945STL-BRD-1DOWN | Night (21-04) | 2 | 22.7 min | 22.6 | 22.7 | 0% |
-| GL-23UP | Evening peak (16-21) | 2 | 8.9 min | 8.9 | 9.0 | 1% |
-| D-9908UP | Evening peak (16-21) | 2 | 22.9 min | 22.8 | 23.0 | 1% |
-| D-022UP | Evening peak (16-21) | 2 | 18.7 min | 18.6 | 18.8 | 1% |
+| D-9908UP | Evening peak (16-21) | 2 | 22.5 min | 22.5 | 22.5 | 0% |
+| 159UP | Evening peak (16-21) | 2 | 8.8 min | 8.8 | 8.8 | 0% |
+| 740EXTDOWN | Night (21-04) | 2 | 15.5 min | 15.4 | 15.5 | 0% |
+| 539UP | Evening peak (16-21) | 2 | 12.7 min | 12.7 | 12.7 | 1% |
+| 725UP | Evening peak (16-21) | 2 | 25.3 min | 25.2 | 25.3 | 1% |
+| GL-23UP | Evening peak (16-21) | 2 | 8.6 min | 8.6 | 8.7 | 1% |
+| 544DOWN | Evening peak (16-21) | 2 | 13.3 min | 13.3 | 13.4 | 1% |
+| 479UP | Evening peak (16-21) | 2 | 13.5 min | 13.4 | 13.5 | 1% |
 
 ## 3. Does the league table hold from day to day?
 
@@ -71,10 +71,10 @@ mean the ranking is identical; 0 would mean yesterday's ranking tells you nothin
 
 | time band | day A | day B | routes | Spearman |
 |---|---|---|---|---|
-| Night (21-04) | 2026-12-14 | 2026-12-17 | 145 | **0.209** |
-| Evening peak (16-21) | 2026-12-14 | 2026-12-17 | 423 | **0.503** |
+| Night (21-04) | 2026-12-14 | 2026-12-17 | 133 | **0.234** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-17 | 407 | **0.491** |
 
-Strongest agreement between two days: **0.503**.
+Strongest agreement between two days: **0.491**.
 
 The ranking partly holds: there is real signal, but a route's position moves enough that only the extremes should be read as the route's own behaviour.
 
