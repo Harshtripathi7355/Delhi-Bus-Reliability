@@ -117,7 +117,7 @@ Full analysis in **[repeatability.md](repeatability.md)**. This is the check tha
 weight anything above can carry, and it is new: until 2026-12-17 no route had been observed twice
 in the same time band.
 
-Of 1,892 (route, band) cells thick enough to use, **577 were seen on more than one day**. For those:
+Of 1,852 (route, band) cells thick enough to use, **548 were seen on more than one day**. For those:
 
 - The typical route's wait moves **33%** of itself between days. A route reported at 20 minutes
   might be 17–23 minutes on any given day.
@@ -126,11 +126,11 @@ Of 1,892 (route, band) cells thick enough to use, **577 were seen on more than o
 
 | time band | routes compared | Spearman |
 |---|---|---|
-| Evening peak (16–21) | 423 | **0.503** |
-| Night (21–04) | 145 | **0.209** |
+| Evening peak (16–21) | 407 | **0.491** |
+| Night (21–04) | 133 | **0.234** |
 
 So the evening peak league table is reporting something real about routes — a route that waits
-badly one evening tends to wait badly the next. **The night league table is not.** At ρ = 0.21 a
+badly one evening tends to wait badly the next. **The night league table is not.** At ρ = 0.23 a
 route's overnight position is mostly which night was recorded.
 
 This lines up with section 2 and sharpens it: the night is both the **most uneven** band and the

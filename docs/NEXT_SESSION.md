@@ -12,8 +12,8 @@ current; no staleness banners remain. 52 dbt nodes green, 211 tests passing, CI 
 
 1. Unevenness rises monotonically through the day — 1.67x at dawn, 1.96x evening peak, **2.36x at
    night** — the opposite of what traffic would predict (`findings.md` section 2).
-2. The night's route ranking does not reproduce between days (Spearman 0.21) while the evening
-   peak's partly does (0.50), so night figures mean "nights are erratic", not "this route is bad at
+2. The night's route ranking does not reproduce between days (Spearman 0.23) while the evening
+   peak's partly does (0.49), so night figures mean "nights are erratic", not "this route is bad at
    night" (`findings.md` section 6, `repeatability.md`).
 3. Switching from 500 m reference points to real stops moved every headline figure by less than its
    own rounding, because real stops sit a median 492 m apart. The arbitrary guess had been right to
