@@ -140,6 +140,37 @@ erratic", never as "this route is bad at night".
 Every one of the eight least stable cells is a night cell. Every one of the most stable is an
 evening peak cell.
 
+## 7. The arbitrary 500 m stand-in was almost exactly right
+
+Waits are measured at reference points every 500 m along the route, because the realtime feed
+carries no stops. The spacing was a guess — close enough to feel stop-like, round enough to
+reason about.
+
+The static feed's 6,862 stops can now be placed on the same route paths
+(`analytics/route_stops.py`), which settles how good a guess it was. Across 65,245 stop placements
+on 1,866 routes:
+
+| | |
+|---|---|
+| median gap between consecutive real stops | **492 m** |
+| the stand-in's spacing | **500 m** |
+| median distance from a stop to its route's path | **5 m** |
+| routes whose scheduled stop order agrees with the geometry | **99.5%** |
+| stops sitting more than 250 m off their route's path | **0** |
+
+Eight metres apart. The guess landed within 1.6% of the real median stop spacing, which means the
+published headways have been measured at very nearly stop granularity all along.
+
+This is luck as much as judgement, and it is worth being clear about which: nothing in the realtime
+feed could have told us the right spacing, and a guess of 200 m or 1 km would have been just as
+defensible at the time and considerably wrong. What the agreement does buy is confidence that
+switching to real stops will sharpen the *labels* — "the wait at Azadpur Terminal" instead of "the
+wait at km 7.5" — without moving the aggregate numbers much.
+
+It also says something about the feed's two halves: the stops and the shapes were clearly drawn
+from the same survey, since a stop sits a median 5 m from its own route's line and not one of
+65,245 lands more than 250 m away.
+
 ## What these numbers are not
 
 - **Not schedule adherence.** Everything is measured against each route's own observed behaviour.

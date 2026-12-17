@@ -37,6 +37,13 @@ with DAG(
         bash_command=py("analytics.route_shapes"),
         execution_timeout=pendulum.duration(minutes=30),
     )
+    # Places the static feed's stops on those paths. Crossings do not use them yet, but the
+    # placement is checked daily so a shape or stop list that stops agreeing is caught.
+    stops = BashOperator(
+        task_id="route_stops",
+        bash_command=py("analytics.route_stops"),
+        execution_timeout=pendulum.duration(minutes=20),
+    )
     # Still built, though no longer what crossings measure against: it covers the 201 observed
     # routes the static feed does not name, and it is the only check on the official shapes.
     geometry = BashOperator(
@@ -85,7 +92,10 @@ with DAG(
 
     # route_geometry does not feed crossings any more, so it runs alongside them rather than
     # holding them up, but still before dbt, which reads nothing from it.
-    silver >> shapes >> crossings >> marts >> [
+    silver >> shapes >> [crossings, stops]
+    crossings >> marts
+    stops >> marts
+    marts >> [
         profile_rt, profile_trips, validation, repeatability,
     ]
     silver >> geometry

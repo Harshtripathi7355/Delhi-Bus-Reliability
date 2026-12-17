@@ -98,9 +98,11 @@ finally be checked:
   **96.4% within 30 s**, over 41,500 crossings. The flag above accounts for **68% of the error tail**:
   on the crossings the pipeline keeps, mean error falls from 9.4 s to 5.9 s and the share off by over
   a minute from 1.49% to 0.53% ([docs/validation.md](docs/validation.md)).
-- Reference points every 500 m still stand in for stops. The static feed's **6,862 real stops** are
-  loaded (`stg_stops`) but not yet used for arrivals; projecting them onto the same lines is a change
-  of input, not of method.
+- Reference points every 500 m still stand in for stops, but the stand-in turns out to have been
+  almost exactly right: the static feed's **6,862 real stops**, placed on these same paths, sit a
+  median **492 m** apart. They are loaded (`stg_route_stops`) and not yet used for arrivals;
+  switching over is a change of input, not of method, and will buy named stops rather than
+  different answers.
 
 ## Running it
 

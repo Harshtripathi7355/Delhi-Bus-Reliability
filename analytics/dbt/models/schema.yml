@@ -101,6 +101,34 @@ models:
           - accepted_values:
               arguments: {values: ['good', 'low', 'thin']}
 
+  - name: stg_route_stops
+    description: >
+      The static feed's stops placed along each route's official path, in the same metres
+      stg_crossings uses. Carries the check that matters: whether the schedule's stop order
+      agrees with where the stops land on the geometry.
+    columns:
+      - name: ref_point_m
+        description: Metres along the route path, EPSG:32643.
+        tests: [not_null]
+      - name: offset_m
+        description: How far the stop sits from the path. Over 250 m and it is not on this route.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 250, inclusive: true}
+      - name: monotonic_pct
+        description: >
+          Share of consecutive scheduled stops that also move forward along the path. Below 90
+          the shape and the stop list describe different journeys and `usable` is false.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100, inclusive: true}
+      - name: usable
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [route_id, stop_id, stop_sequence]
+
   - name: mart_point_wait
     description: Average Wait Time per point on a route, by time band.
     columns:

@@ -79,12 +79,30 @@ SCHEMA = pa.schema(
 def crossings_for_trip(
     dist: np.ndarray, ts: np.ndarray, spacing: float = SPACING_M, max_gap_s: int = MAX_GAP_S
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Reference points crossed by one trip: (ref_point_m, crossing_ts, gap_s).
+    """Reference points crossed by one trip, at every multiple of `spacing` along the route.
 
     `dist` and `ts` are one trip's distances along the route and fix times, in time order.
+    Returns (ref_point_m, crossing_ts, gap_s).
     """
     if dist.size < 2:
         empty = np.empty(0)
+        return empty, empty, empty.astype(np.int64)
+    refs = np.arange(spacing, float(np.max(dist)) + spacing, spacing)
+    return crossings_at(dist, ts, refs, max_gap_s)
+
+
+def crossings_at(
+    dist: np.ndarray, ts: np.ndarray, refs: np.ndarray, max_gap_s: int = MAX_GAP_S
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The same, for an arbitrary set of reference distances along the route.
+
+    `refs` must be sorted ascending; they are distances in metres from the start of the path, so
+    they can be multiples of a spacing or the projected positions of real stops. Taking them as
+    data rather than computing them from a spacing is what lets stops replace arbitrary points
+    without touching the interpolation.
+    """
+    empty = np.empty(0)
+    if dist.size < 2 or refs.size == 0:
         return empty, empty, empty.astype(np.int64)
     d1, d2 = dist[:-1], dist[1:]
     t1, t2 = ts[:-1], ts[1:]
@@ -92,21 +110,20 @@ def crossings_for_trip(
     # Forward steps only, and never across a hole in the data.
     ok = (d2 > d1) & (gap > 0) & (gap <= max_gap_s)
     if not ok.any():
-        empty = np.empty(0)
         return empty, empty, empty.astype(np.int64)
     d1, d2, t1, t2, gap = d1[ok], d2[ok], t1[ok], t2[ok], gap[ok]
 
-    # Reference point k*spacing is crossed by a step when floor(d2/s) > floor(d1/s).
-    k1 = np.floor(d1 / spacing).astype(np.int64)
-    k2 = np.floor(d2 / spacing).astype(np.int64)
-    counts = np.maximum(k2 - k1, 0)
+    # A step (d1, d2] crosses every reference point r with d1 < r <= d2. side="right" on both
+    # ends gives exactly that half-open interval, which is what stops a point sitting exactly on
+    # a fix from being counted by both of the steps that meet there.
+    lo = np.searchsorted(refs, d1, side="right")
+    hi = np.searchsorted(refs, d2, side="right")
+    counts = np.maximum(hi - lo, 0)
     if counts.sum() == 0:
-        empty = np.empty(0)
         return empty, empty, empty.astype(np.int64)
     step = np.repeat(np.arange(counts.size), counts)
-    # 1..counts[i] within each step, giving k1+1 .. k2
-    offset = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts) + 1
-    ref = (k1[step] + offset) * spacing
+    offset = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts)
+    ref = refs[lo[step] + offset]
     frac = (ref - d1[step]) / (d2[step] - d1[step])
     cross_ts = t1[step] + frac * gap[step]
     gap_s = gap[step].astype(np.int64)
@@ -132,8 +149,20 @@ def ambiguous_points(
     to say where a nearby bus is: `line_locate_point` picks the nearer strand, and which one is
     nearer is decided by a few metres of GPS noise.
     """
+    return ambiguous_among(
+        line, np.arange(spacing, line.length + 1e-9, spacing), radius_m, separation_m, sample_m
+    )
+
+
+def ambiguous_among(
+    line: LineString,
+    refs: np.ndarray,
+    radius_m: float = AMBIG_RADIUS_M,
+    separation_m: float = AMBIG_SEPARATION_M,
+    sample_m: float = AMBIG_SAMPLE_M,
+) -> np.ndarray:
+    """The same test, for an arbitrary set of reference distances -- real stops, for instance."""
     length = line.length
-    refs = np.arange(spacing, length + 1e-9, spacing)
     if refs.size == 0:
         return refs
     # Sample the whole path, then ask each reference point for its closest sample that is far

@@ -54,6 +54,7 @@ method tab were updated together and agree.
 ```powershell
 uv run python -m analytics.static_gtfs      # static GTFS zip -> dim_* parquet
 uv run python -m analytics.route_shapes     # official route paths + observed fit
+uv run python -m analytics.route_stops      # real stops placed on those paths
 uv run python -m ingest.to_parquet          # raw -> bronze
 uv run python -m analytics.silver           # bronze (+ recordings) -> silver
 uv run python -m analytics.route_geometry   # route paths from GPS
@@ -90,10 +91,20 @@ Everything left either needs the user or needs time.
 3. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
    kill the Spark job, stop Postgres under the live sink). **Ask the user first** — these are the
    heavy runs, and the laptop has no GPU and 16 GB.
-4. **Real stops instead of 500 m reference points.** The feed ships 6,862 stops and 2.7M
-   stop_times, loaded as `stg_stops` but not yet used. Projecting stops onto the official path
-   instead of arbitrary points is a change of input, not of method (`analytics/crossings.py`),
-   and it turns "the wait at km 7.5" into "the wait at Azadpur Terminal".
+4. **Switch crossings over to real stops.** The groundwork is done and tested:
+   - `analytics/route_stops.py` places all 6,862 stops on the official paths — 65,245 placements,
+     99.5% of routes with stop order agreeing with the geometry, median 5 m off the line.
+     Exposed as `stg_route_stops`.
+   - `crossings_at()` and `ambiguous_among()` in `analytics/crossings.py` take reference distances
+     as data rather than computing them from a spacing, so stops drop straight in. Both are
+     covered by tests, including that a stop sitting exactly on a fix is counted once.
+
+   What is left is the wiring: have `build()` take each route's stops from `route_stops.parquet`
+   (falling back to the 500 m spacing for the 10 routes whose stop order disagrees), add
+   `stop_id`/`stop_name` to the crossings schema, and carry them through the marts and the app.
+   Expect the aggregate numbers to barely move — real stops sit a median 492 m apart against the
+   stand-in's 500 m (findings.md section 7) — so this buys named stops, not different answers.
+   A full crossings rebuild is about 8 minutes on 29 hours of feed.
 5. **Do not** add on-time performance or excess wait time on a nearest-start-time match. Only 6.6%
    of observed trips start when the schedule says; the nearest scheduled start is a median 5 min
    away. The last section of [route_identity.md](route_identity.md) has the numbers.

@@ -2,7 +2,12 @@ import numpy as np
 import pytest
 from shapely import LineString
 
-from analytics.crossings import ambiguous_points, crossings_for_trip
+from analytics.crossings import (
+    ambiguous_among,
+    ambiguous_points,
+    crossings_at,
+    crossings_for_trip,
+)
 
 
 def test_interpolates_a_single_crossing():
@@ -129,3 +134,91 @@ def test_the_radius_and_separation_are_what_decide_it():
     assert ambiguous_points(line, radius_m=200).size > 0
     # Raise the separation past the length of the path and nothing can qualify.
     assert ambiguous_points(line, radius_m=200, separation_m=60_000).size == 0
+
+
+# --- reference points that are not evenly spaced (real stops) --------------------------------
+
+
+class TestCrossingsAtArbitraryPoints:
+    def test_a_stop_is_crossed_at_the_interpolated_time(self):
+        # One step from 0 m at t=0 to 1000 m at t=100. A stop at 250 m is crossed at t=25.
+        ref, ts, gap = crossings_at(
+            np.array([0.0, 1000.0]), np.array([0.0, 100.0]), np.array([250.0])
+        )
+        assert ref.tolist() == [250.0]
+        assert ts[0] == pytest.approx(25.0)
+        assert gap.tolist() == [100]
+
+    def test_unevenly_spaced_stops_are_all_picked_up(self):
+        # Stops clustered near the start, sparse later -- the usual shape of a bus route.
+        refs = np.array([100.0, 150.0, 220.0, 900.0])
+        ref, ts, _gap = crossings_at(np.array([0.0, 1000.0]), np.array([0.0, 100.0]), refs)
+        assert ref.tolist() == refs.tolist()
+        assert ts == pytest.approx([10.0, 15.0, 22.0, 90.0])
+
+    def test_a_stop_behind_the_bus_is_not_crossed(self):
+        ref, _ts, _gap = crossings_at(
+            np.array([500.0, 1000.0]), np.array([0.0, 100.0]), np.array([250.0])
+        )
+        assert ref.size == 0
+
+    def test_a_stop_beyond_the_trip_is_not_crossed(self):
+        ref, _ts, _gap = crossings_at(
+            np.array([0.0, 500.0]), np.array([0.0, 100.0]), np.array([900.0])
+        )
+        assert ref.size == 0
+
+    def test_a_stop_exactly_on_a_fix_is_counted_once(self):
+        """The half-open interval matters: 500 m sits on the middle fix of three."""
+        ref, ts, _gap = crossings_at(
+            np.array([0.0, 500.0, 1000.0]), np.array([0.0, 50.0, 100.0]), np.array([500.0])
+        )
+        assert ref.tolist() == [500.0]
+        assert ts[0] == pytest.approx(50.0)
+
+    def test_no_stops_means_no_crossings(self):
+        ref, _ts, _gap = crossings_at(
+            np.array([0.0, 1000.0]), np.array([0.0, 100.0]), np.empty(0)
+        )
+        assert ref.size == 0
+
+    def test_a_long_hole_in_the_data_is_not_interpolated_across(self):
+        ref, _ts, _gap = crossings_at(
+            np.array([0.0, 1000.0]), np.array([0.0, 2000.0]), np.array([250.0]), max_gap_s=900
+        )
+        assert ref.size == 0
+
+    def test_a_bus_turning_at_a_terminal_crosses_a_stop_once(self):
+        # Out to 900, back to 400, out again past 900.
+        dist = np.array([0.0, 900.0, 400.0, 1000.0])
+        ts = np.array([0.0, 90.0, 120.0, 200.0])
+        ref, cross, _gap = crossings_at(dist, ts, np.array([800.0]))
+        assert ref.tolist() == [800.0]
+        assert cross[0] == pytest.approx(80.0)  # the first pass, not the second
+
+    def test_uniform_spacing_gives_the_same_answer_either_way(self):
+        """crossings_for_trip is now a thin wrapper; prove the two agree."""
+        rng = np.random.default_rng(7)
+        dist = np.sort(rng.uniform(0, 12_000, 60))
+        ts = np.sort(rng.uniform(0, 2_400, 60))
+        a = crossings_for_trip(dist, ts, spacing=500.0)
+        refs = np.arange(500.0, dist.max() + 500.0, 500.0)
+        b = crossings_at(dist, ts, refs)
+        assert a[0].tolist() == b[0].tolist()
+        assert a[1] == pytest.approx(b[1])
+
+
+class TestAmbiguousAmongStops:
+    def test_a_stop_on_a_doubled_back_stretch_is_flagged(self):
+        # Out 5 km and back along the same road: every stop has a twin on the return leg.
+        line = LineString([(0, 0), (5_000, 0), (0, 10)])
+        flagged = ambiguous_among(line, np.array([1_000.0, 2_000.0, 3_000.0]))
+        assert flagged.size == 3
+
+    def test_a_stop_on_a_straight_route_is_not_flagged(self):
+        line = LineString([(0, 0), (10_000, 0)])
+        assert ambiguous_among(line, np.array([1_000.0, 5_000.0])).size == 0
+
+    def test_no_stops_is_handled(self):
+        line = LineString([(0, 0), (10_000, 0)])
+        assert ambiguous_among(line, np.empty(0)).size == 0
