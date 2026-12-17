@@ -2,29 +2,17 @@
 
 Working notes for whoever picks this up next. Updated 2026-12-17, ~07:40 IST.
 
-## READ THIS FIRST: the published numbers are stale
+## Where this stands
 
-The static GTFS feed arrived this morning and the route identity changed under everything
-(**[route_identity.md](route_identity.md)** — read it before anything else). The pipeline, the
-marts, the app and the tests are all migrated and green. `docs/findings.md`, `README.md` and the
-app's method tab have been rewritten against the new marts; **`docs/data_profile.md` still quotes
-the old numbers**, computed when unrelated
-routes were being averaged together. Do not quote them. The new figures, from this morning's
-rebuild, are:
+Everything is migrated to the static feed's route identity and rebuilt on **29 hours** of feed
+across three service days. All documents are current: README, `findings.md`, `data_profile.md`,
+`route_identity.md`, the new `repeatability.md`, and the app's method tab. No staleness banners
+remain. 46 dbt nodes green, 168 tests passing.
 
-| | old (derived identity) | new (static identity) |
-|---|---|---|
-| route directions scored | 675 | **903** |
-| distinct bus numbers | not knowable | **559** scored, 1,257 observed |
-| headways | 480,038 | **466,387** |
-| crossings | 588,431 | **676,190** |
-| routes with a usable path | 986 derived | **1,749** official |
-| median fix-to-path distance | 11.7 m (self-check) | **10 m (against the official shape)** |
-| reference points flagged ambiguous | 6.54% | **2.03%** |
-| off-route fixes dropped | 11.97% | 10.33% |
-| dbt nodes | 24 | **46** |
-
-Rewriting those four documents against the new marts is the first job of the next session.
+**The result worth knowing:** unevenness rises monotonically through the day — 1.68x at dawn,
+1.96x in the evening peak, **2.35x at night** — which is the opposite of what traffic would
+predict. And the night's route ranking does not reproduce between days (Spearman 0.21) while the
+evening peak's partly does (0.50). See `findings.md` sections 2 and 6.
 
 ## First, 30 seconds of checks
 

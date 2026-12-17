@@ -1,71 +1,81 @@
 # What the data says about Delhi's cluster buses
 
-Rebuilt 2026-12-17 on the static feed's route identity. Every number below comes from
-`mart_route_reliability`, `mart_point_wait` and `fct_headways`, over **18 hours of recorded
-GTFS-RT** covering one evening peak, part of a midday, and two partial nights.
+Rebuilt 2026-12-17 on **29 hours** of recorded GTFS-RT across three service days, with the static
+feed's route identity and the operator's own route shapes. Every number comes from
+`mart_route_reliability`, `mart_point_wait` and `fct_headways`.
 
-Routes are now named as they are printed on the bus — `764DOWN`, `433BUP` — because the static
-feed names them. Earlier versions of this document labelled routes by arithmetic on the realtime
-id, which merged unrelated routes; [route_identity.md](route_identity.md) explains what that cost
-and why those older figures should not be quoted.
+Routes are named as they are printed on the bus — `764DOWN`, `433BUP` — because the static feed
+names them. Earlier versions of this document labelled routes by arithmetic on the realtime id,
+which merged unrelated routes; [route_identity.md](route_identity.md) explains what that cost.
 
-**Coverage:** 903 route directions scored, across 559 distinct bus numbers, from 466,387 measured
-headways at 500 m reference points along 1,749 official route paths.
+**Coverage:** 968 route directions scored across 581 distinct bus numbers, from **738,804 measured
+headways** at 500 m reference points along 1,866 official route paths. All five time bands have
+data for the first time: the morning peak arrived on 2026-12-17 and had been entirely absent.
 
-## 1. The wait is 1.9 times longer than the same buses, evenly spaced
+## 1. The wait is twice what evenly spaced buses would deliver
 
-Average Wait Time across all scored route directions is **19.3 minutes**, against a typical
-headway of **20.3 minutes**.
+Average Wait Time across all scored route directions is **16.8 minutes**, against a typical headway
+of **16.7 minutes**.
 
-If buses on a route ran at perfectly even spacing, a passenger arriving at random would wait half
-the headway — 10.1 minutes. They wait **1.9×** that.
+Evenly spaced, a passenger arriving at random would wait half the headway — 8.3 minutes. They wait
+**2.01×** that.
 
-This is the central result, and it needs saying precisely: **none of that 1.9× is the timetable's
-fault.** It is measured against each route's *own* observed typical gap, not against a schedule.
-A route running every 20 minutes on average, perfectly evenly, would score 1.0. The excess is
-unevenness alone — buses arriving in twos and threes with holes between them.
+Said precisely: **none of that doubling is the timetable's fault.** It is measured against each
+route's *own* observed typical gap, not against a schedule. A route running every 20 minutes on
+average, perfectly evenly, scores 1.0. The excess is unevenness alone.
 
-## 2. One gap in ten is under two minutes; nearly three in ten are over half an hour
+## 2. Unevenness rises through the day and peaks at night
 
-Of 547,572 headways measured at reference points:
+This is the clearest pattern in the data, and it only became visible once a morning was recorded.
+
+| time band | route directions | headways | AWT | typical gap | **unevenness** | bunched | gaps |
+|---|---|---|---|---|---|---|---|
+| Early (04–07) | 266 | 52,714 | 11.2 min | 13.2 min | **1.68×** | 13.4% | 17.4% |
+| Morning peak (07–11) | 385 | 86,116 | 11.4 min | 12.7 min | **1.80×** | 13.1% | 20.0% |
+| Midday (11–16) | 122 | 16,520 | 6.2 min | 6.9 min | **1.81×** | 13.0% | 20.1% |
+| Evening peak (16–21) | 810 | 462,291 | 19.3 min | 19.6 min | **1.96×** | 14.1% | 20.8% |
+| Night (21–04) | 430 | 121,163 | 19.6 min | 16.7 min | **2.35×** | 15.3% | 23.9% |
+
+Monotonic, from 1.68× at dawn to 2.35× at night. The night is 40% more uneven than the early
+morning, and it is the only band where the wait (19.6 min) exceeds the typical gap (16.7 min)
+outright.
+
+**This kills the obvious explanation.** Bunching is usually blamed on traffic: a bus caught in
+congestion falls behind, picks up the queue of waiting passengers, falls further behind. If that
+were the main mechanism here, the evening peak would be the worst band and the empty roads of
+01:00 the best. The opposite is true. Whatever drives unevenness on Delhi's cluster buses survives
+the roads emptying, and gets worse.
+
+Two candidates the feed cannot distinguish between: dispatch discipline loosening as supervision
+thins out overnight, and the arithmetic of thin service — on a route running six buses an hour, one
+bus leaving a terminal five minutes late is a far larger share of the headway than at peak. The
+second would be the innocent explanation, and the data leans against it being the whole story:
+midday has the *shortest* gaps of any band (6.9 min) and is still 1.81×.
+
+## 3. One gap in nine is under two minutes; more than one in four is over half an hour
+
+Of 934,180 headways measured at reference points:
 
 | gap between buses | share |
 |---|---|
-| under 2 minutes | 10.4% |
-| median | 15.6 min |
-| over 30 minutes | 29.2% |
+| under 2 minutes | 10.8% |
+| median | 14.9 min |
+| over 30 minutes | 27.3% |
 
 Those two ends are the same phenomenon. A bus arriving 90 seconds behind another is not extra
-service; it is a bus that should have been filling one of the 29.2% of gaps longer than half an
-hour. One in ten buses arrives where a bus has just been.
+service; it is a bus that should have been filling one of the 27.3% of gaps longer than half an
+hour.
 
-## 3. Night service is the least even, and the evening peak is not much better
+## 4. At nearly a quarter of stops, the wait is worse than the average gap
 
-| time band | route directions | headways | AWT | typical gap | unevenness | bunched | gaps |
-|---|---|---|---|---|---|---|---|
-| midday | 115 | 15,808 | 6.3 min | 7.0 min | 1.79× | 13.0% | 19.7% |
-| evening peak | 800 | 355,766 | 21.8 min | 23.0 min | 1.89× | 13.3% | 19.7% |
-| night | 420 | 94,813 | 18.0 min | 18.7 min | 1.93× | 14.6% | 21.7% |
+At **23.1%** of route reference points, Average Wait Time exceeds the *mean* headway at that same
+point — not half of it, the whole of it.
 
-Unevenness is flat to slightly rising into the night: **1.79× midday, 1.89× evening peak, 1.93×
-at night**. The intuition that congestion is what bunches buses does not survive this table — the
-night, with empty roads, is the *least* even band of the three.
+That is the arithmetic of bunching made concrete. More people are waiting during a long gap than a
+short one, so long gaps dominate what is experienced. A route promising "every 15 minutes" can
+deliver a 20-minute average wait at nearly one point in four without a single bus being late.
 
-The midday row rests on 115 route directions and under 16,000 headways, a fraction of the evening
-peak's. Treat its lower figure as thin, not as a finding. The early and morning-peak bands are
-absent entirely: the recorder has not yet run through a morning.
-
-## 4. A fifth of the places you can stand are worse than the average gap suggests
-
-At **20.9%** of route reference points, the Average Wait Time exceeds the *mean* headway at that
-same point — not half of it, the whole of it.
-
-That is the arithmetic of bunching made concrete. More people are waiting during a long gap than
-during a short one, so the long gaps dominate what is actually experienced. A timetable promising
-"every 15 minutes" can deliver a 20-minute average wait at one stop in five without any bus
-being late, because no bus was ever late — they were merely uneven.
-
-## 5. The spread between routes is enormous
+## 5. The spread between routes is eightfold, and hides two different failures
 
 Evening peak, route directions with at least 100 measured headways.
 
@@ -78,53 +88,71 @@ Evening peak, route directions with at least 100 measured headways.
 | VASANT VIHAR METRO – CHHATARPUR METRO UP | 43.8 min | 11.7 min | 26.1% | 35.9% | 184 |
 | 33AUP | 42.4 min | 36.1 min | 27.3% | 29.4% | 374 |
 | 129DOWN | 42.0 min | 45.9 min | 23.6% | 16.8% | 208 |
-| 962ADOWN | 41.3 min | 83.5 min | 22.1% | 0.0% | 204 |
 
 **Shortest waits:**
 
 | route | AWT | typical gap | bunched | headways |
 |---|---|---|---|---|
 | MC715UP | 5.4 min | 4.4 min | 15.2% | 1,234 |
+| 78UP | 5.6 min | 4.5 min | 15.9% | 604 |
 | 628STL-GHD-IDOWN | 6.1 min | 8.1 min | 15.6% | 946 |
+| 825ASTLUP | 6.3 min | 4.9 min | 18.0% | 283 |
 | 78DOWN | 6.5 min | 3.7 min | 17.8% | 1,396 |
-| 78UP | 6.7 min | 3.9 min | 15.8% | 1,307 |
-| D-2303UP | 6.8 min | 5.5 min | 13.3% | 324 |
 
-An eightfold spread, 5.4 to 46 minutes. But read the two tables together and the diagnosis
-differs by route:
+Read together, the diagnosis differs by route:
 
-- **433BUP** and **962ADOWN** wait long because the service is *infrequent* — a 94-minute typical
-  gap, and almost no bunching. Nothing is going wrong operationally; there simply are not enough
-  buses.
+- **433BUP** waits long because the service is *infrequent* — a 94-minute typical gap, almost no
+  bunching. Nothing is going wrong operationally; there are not enough buses.
 - **VASANT VIHAR – CHHATARPUR UP** is the opposite, and the more damning case: a typical gap of
   **11.7 minutes** turned into a **43.8-minute** wait. The buses are there. 26% arrive bunched and
-  36% of gaps are long. This is a route where frequency is adequate and reliability is not.
+  36% of gaps are long. Frequency is adequate; reliability is not.
 
-Those two failures need different fixes, and a single reliability score hides which is which.
-That is why the report card publishes `typical_headway_min`, `bunching_pct` and `gap_pct`
-alongside the score rather than only the score.
+Those need different fixes, and one score hides which is which. That is why the report card
+publishes `typical_headway_min`, `bunching_pct` and `gap_pct` next to the score.
 
-## 6. The buses really are where the feed says they are
+## 6. Does any of this repeat? Partly — and only in the evening
 
-The static feed ships the official route shapes, so the positions can be checked against
-something that is not this project's own output. Observed fixes sit a median **10 metres** from
-their route's official path, and 1,749 of 2,246 observed routes fit well enough to measure on.
+Full analysis in **[repeatability.md](repeatability.md)**. This is the check that decides how much
+weight anything above can carry, and it is new: until 2026-12-17 no route had been observed twice
+in the same time band.
 
-That is the one external validation here, and it is worth stating plainly because everything above
-depends on it: if the positions were wrong, the crossings would be wrong, and so would every
-headway. They are not wrong. What remains uncertain is the *method*, not the *data*.
+Of 1,892 (route, band) cells thick enough to use, **577 were seen on more than one day**. For those:
+
+- The typical route's wait moves **33%** of itself between days. A route reported at 20 minutes
+  might be 17–23 minutes on any given day.
+- The **ranking** holds better than the minutes do. Spearman correlation of route wait between
+  2026-12-14 and 2026-12-17:
+
+| time band | routes compared | Spearman |
+|---|---|---|
+| Evening peak (16–21) | 423 | **0.503** |
+| Night (21–04) | 145 | **0.209** |
+
+So the evening peak league table is reporting something real about routes — a route that waits
+badly one evening tends to wait badly the next. **The night league table is not.** At ρ = 0.21 a
+route's overnight position is mostly which night was recorded.
+
+This lines up with section 2 and sharpens it: the night is both the **most uneven** band and the
+**least reproducible** one. Those are consistent — service that is not run to a consistent pattern
+will not produce a consistent ranking — but it means night figures should be read as "nights are
+erratic", never as "this route is bad at night".
+
+Every one of the eight least stable cells is a night cell. Every one of the most stable is an
+evening peak cell.
 
 ## What these numbers are not
 
-- **Not schedule adherence.** Every figure is measured against each route's own observed behaviour.
+- **Not schedule adherence.** Everything is measured against each route's own observed behaviour.
   Excess wait time and on-time performance are still not computed: only 6.6% of observed trips
   start when the schedule says, and the nearest scheduled start is a median 5 minutes away, which
-  is not a usable key. See the last section of [route_identity.md](route_identity.md).
-- **Not typical.** 18 hours, one evening peak, no morning at all. Nothing here has been seen twice
-  in the same time band, so no figure can yet be called a route's normal behaviour.
-- **Not stop-level.** Waits are measured at points every 500 m along the route, not at stops. The
-  static feed's 6,862 stops are loaded (`stg_stops`) but not yet used for arrivals.
-- **Not ground-truthed.** Nobody has stood at a stop with a notebook. The 10 m figure above checks
-  the positions against the official geometry; it does not check that a crossing time matches a
-  bus a human saw arrive.
+  is not a usable key. See [route_identity.md](route_identity.md).
+- **Not typical.** 29 hours over three December days, recording broken whenever the laptop slept.
+  Two days is the most any time band has been seen. Weekly and seasonal effects are unmeasured.
+- **Not stop-level.** Waits are measured at points every 500 m, not at stops. The static feed's
+  6,862 stops are loaded (`stg_stops`) but not yet used for arrivals.
+- **Not ground-truthed.** Nobody has stood at a stop with a notebook. The buses sit a median
+  **10.5 m** from their official route path, so the positions are sound and the line is right —
+  but no crossing *time* has been checked against a bus a human saw arrive.
 - **Not all of Delhi.** Cluster buses only. DTC's own fleet is promised to the feed but absent.
+- **Biased toward routes that behave.** The repeatability check excludes thin cells, and thin,
+  infrequent routes are the ones most likely to be unstable.

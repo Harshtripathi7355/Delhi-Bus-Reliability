@@ -69,7 +69,8 @@ def cells(con: duckdb.DuckDBPyConnection, min_headways: int = MIN_HEADWAYS) -> p
     """One row per route, band and service date, for cells thick enough to compare."""
     return con.execute(
         """
-        select service_date, route_id, route_short_name, time_band, awt_min,
+        select strftime(service_date, '%Y-%m-%d') as service_date,
+               route_id, route_short_name, time_band, awt_min,
                typical_headway_min, bunching_pct, headways
         from w.main.mart_route_reliability
         where headways >= ?

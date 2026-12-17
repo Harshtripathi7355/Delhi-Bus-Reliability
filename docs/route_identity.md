@@ -1,6 +1,6 @@
 # Which bus route is this? The static feed's answer, and what the guess cost
 
-Written 2026-12-17, the morning the static GTFS feed arrived.
+Written 2026-12-17, the morning the static GTFS feed arrived. Figures refreshed that evening against 29 hours of feed.
 
 ## The problem
 
@@ -58,23 +58,25 @@ Examples, each a single group the pipeline treated as one route direction:
 ## What it cost
 
 The static feed also ships `shapes.txt`, so the derived route paths can now be checked against the
-official ones. For the 746 routes both methods rate as good:
+official ones. Reproduce all of this with `python -m analytics.compare_geometry`; the generated
+table is [geometry_comparison.md](geometry_comparison.md). For the 751 routes both methods rate as
+good:
 
-- The derived path sits a median **12.6 m** from the official one. **84.9%** are within 50 m.
+- The derived path sits a median **12.6 m** from the official one. **84.7%** are within 50 m.
 - So the derivation itself worked. The reference-trajectory method was sound.
-- But **10%** are out by more than 150 m, some by kilometres (worst: 35 km), with derived lengths
-  up to 20× the official one.
+- But **10.1%** are out by more than 150 m, some by kilometres (worst: 35.6 km), with derived
+  lengths up to 20× the official one.
 
 Splitting those by whether the group was glued together settles the cause:
 
 | group | routes | median separation | off by over 150 m |
 |---|---|---|---|
-| one real route | 601 | 12.1 m | **4.2%** |
-| two routes glued | 145 | 18.6 m | **34.5%** |
+| one real route | 603 | 12.1 m | **3.8%** |
+| two or more glued | 148 | 18.9 m | **35.8%** |
 
-An eightfold difference, and **two thirds of all badly wrong paths** come from glued groups. The
-method was fine; the grouping was the flaw. A route built from two routes' trajectories is a line
-through both, which is a line through neither.
+A ninefold difference, and **70% of all badly wrong paths** come from glued groups, which are only
+20% of the routes compared. The method was fine; the grouping was the flaw. A route built from two
+routes' trajectories is a line through both, which is a line through neither.
 
 ## What changed
 
@@ -88,8 +90,9 @@ Two consequences beyond correctness:
 
 - Reference points where a path passes close to itself fell from **6.54% to 2.03%**. Much of that
   flagging was the derived paths doubling back through two different routes, not real loops.
-- Observed positions sit a median **10 m** from the official path, with 78% of routes fitting well.
-  That is the first number in this project validated against something other than its own output.
+- Observed positions sit a median **10.5 m** from the official path, with 1,866 of 2,383 observed
+  routes fitting well. That is the first number in this project validated against something other
+  than its own output.
 
 `analytics/route_geometry.py` is kept: it still covers the 201 observed routes the static feed
 does not name, and it is the only way to check the official shapes back.

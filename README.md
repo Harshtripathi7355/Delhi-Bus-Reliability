@@ -4,10 +4,13 @@ Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes wh
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.
 
-> **The headline:** across **903 route directions** (559 distinct bus numbers) and **466,387
-> measured gaps between buses**, a passenger waits **1.9× longer** than the same buses evenly
-> spaced would require. **10.4%** of gaps are under two minutes — buses arriving in pairs — while
-> **29.2%** are over half an hour.
+> **The headline:** across **968 route directions** (581 distinct bus numbers) and **738,804
+> measured gaps between buses**, a passenger waits **2.0× longer** than the same buses evenly
+> spaced would require. **10.8%** of gaps are under two minutes — buses arriving in pairs — while
+> **27.3%** are over half an hour.
+>
+> And unevenness **rises through the day**, from 1.68× at dawn to **2.35× at night** — the opposite
+> of what traffic would predict.
 >
 > Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
 
@@ -76,8 +79,8 @@ The static feed now ships 3,498 official shapes, so they are read instead
 ([`analytics/route_shapes.py`](analytics/route_shapes.py)) — and, usefully, the old derivation can
 finally be checked:
 
-- **The observed positions sit a median 10 m from the official path**, with 1,749 of 2,246 observed
-  routes fitting well enough to measure on. This is the only number in the project validated against
+- **The observed positions sit a median 10.5 m from the official path**, with 1,866 of 2,383
+  observed routes fitting well enough to measure on. This is the only number in the project validated against
   something other than its own output.
 - **The derivation had been working.** For the 746 routes both methods rate good, the derived path
   sits a median **12.6 m** from the official one and 84.9% are within 50 m.
@@ -182,10 +185,10 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 
 | Phase | | |
 |---|---|---|
-| 0 | Feed access, recorder, profiling | ✅ 3.64M fixes, profile written |
+| 0 | Feed access, recorder, profiling | ✅ 6.06M fixes over 29 h, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 1,749 official paths, 676,190 crossings, 46 dbt nodes green, interpolation median error 2.3 s |
+| 3 | Route geometry, crossings, dbt marts | ✅ 1,866 official paths, 1,206,896 crossings, 46 dbt nodes green, interpolation median error 2.3 s |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
 | 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
