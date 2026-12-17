@@ -8,8 +8,7 @@
 -- so there is no Scheduled Wait Time to subtract and this is AWT, not Excess Wait Time.
 select
     service_date,
-    route_pair,
-    direction,
+    route_id,
     ref_point_m,
     time_band,
     count(*)                                               as headways,
@@ -19,5 +18,5 @@ select
     round(quantile_cont(headway_s, 0.5) / 60.0, 2)         as median_headway_min,
     round(max(headway_s) / 60.0, 2)                        as max_headway_min
 from {{ ref('fct_headways') }}
-group by 1, 2, 3, 4, 5
+group by 1, 2, 3, 4
 having count(*) >= {{ var('min_headways_per_point') }}

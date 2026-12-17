@@ -1,4 +1,9 @@
 -- One row per (bus, point on route) crossing, in IST, with a time band attached.
+--
+-- The grain is the static feed's `route_id`, which is already one direction of one working, so
+-- it needs no derivation. Earlier versions keyed on a `route_pair` inferred from the id's parity;
+-- docs/route_identity.md records why that was wrong and what it cost.
+--
 -- Source is analytics/crossings.py; see docs/data_profile.md for why points stand in for stops.
 with src as (
 
@@ -8,8 +13,9 @@ with src as (
 
 select
     service_date,
-    route_pair,
-    direction,
+    route_id,
+    route_key,
+    direction_id,
     ref_point_m,
     trip_id,
     vehicle_id,

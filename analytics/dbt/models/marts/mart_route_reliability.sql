@@ -1,4 +1,8 @@
--- The route report card: one row per route, direction, time band and service day.
+-- The route report card: one row per route direction, time band and service day.
+--
+-- The grain is the static feed's `route_id`, so a row is one named working in one direction --
+-- 102AUP, not an id guessed to be half of a pair. The bus number and direction are joined on for
+-- labelling; `route_key` is the number both directions share.
 --
 -- Bunching and gaps are measured against the route's **own** typical headway for that time band,
 -- because the feed has no schedule to compare with (docs/data_profile.md). So these say "this
@@ -14,12 +18,11 @@ typical as (
     -- One expected headway per route, direction and band: the median of everything observed there.
     select
         service_date,
-        route_pair,
-        direction,
+        route_id,
         time_band,
         quantile_cont(headway_s, 0.5) as typical_headway_s
     from headways
-    group by 1, 2, 3, 4
+    group by 1, 2, 3
 
 ),
 
@@ -31,7 +34,7 @@ flagged as (
         h.headway_s < {{ var('bunching_alpha') }} * t.typical_headway_s as is_bunched,
         h.headway_s > {{ var('gap_beta') }}       * t.typical_headway_s as is_gap
     from headways h
-    join typical t using (service_date, route_pair, direction, time_band)
+    join typical t using (service_date, route_id, time_band)
 
 ),
 
@@ -39,8 +42,7 @@ headway_agg as (
 
     select
         service_date,
-        route_pair,
-        direction,
+        route_id,
         time_band,
         count(*)                                               as headways,
         count(distinct vehicle_id)                             as buses,
@@ -48,7 +50,7 @@ headway_agg as (
         100.0 * count(*) filter (where is_bunched) / count(*)   as bunching_pct,
         100.0 * count(*) filter (where is_gap)     / count(*)   as gap_pct
     from flagged
-    group by 1, 2, 3, 4
+    group by 1, 2, 3
 
 ),
 
@@ -58,21 +60,23 @@ point_agg as (
     -- on the route waits. Weighting by headway count would favour the busiest points.
     select
         service_date,
-        route_pair,
-        direction,
+        route_id,
         time_band,
         count(*)       as points_measured,
         avg(awt_min)   as awt_min,
         max(awt_min)   as worst_point_awt_min
     from {{ ref('mart_point_wait') }}
-    group by 1, 2, 3, 4
+    group by 1, 2, 3
 
 )
 
 select
     h.service_date,
-    h.route_pair,
-    h.direction,
+    h.route_id,
+    r.route_short_name,
+    r.route_key,
+    r.direction_id,
+    r.direction_name,
     h.time_band,
     h.headways,
     h.buses,
@@ -90,5 +94,6 @@ select
         - 0.4 * h.gap_pct
     ), 1)                                as reliability_score
 from headway_agg h
-join point_agg p using (service_date, route_pair, direction, time_band)
+join point_agg p using (service_date, route_id, time_band)
+left join {{ ref('stg_routes') }} r using (route_id)
 where h.headways >= {{ var('min_headways_per_route') }}

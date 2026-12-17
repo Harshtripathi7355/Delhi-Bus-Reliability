@@ -2,7 +2,7 @@
 
 The feed gives positions, not arrivals. This is the plan's arrival inference, with one change
 forced by the data: the feed has no stops, so instead of stops the route is cut into reference
-points every `--spacing` metres along the path built by `analytics.route_geometry`.
+points every `--spacing` metres along the official path from `analytics.route_shapes`.
 
 For every consecutive pair of fixes of a trip, with distances along the route d1 -> d2 and times
 t1 -> t2, each reference point d with d1 < d <= d2 is crossed at
@@ -62,8 +62,9 @@ AMBIG_SAMPLE_M = 25.0  # how finely the path is sampled when looking for near-mi
 SCHEMA = pa.schema(
     [
         ("service_date", pa.date32()),
-        ("route_pair", pa.int32()),
-        ("direction", pa.int8()),
+        ("route_id", pa.string()),
+        ("route_key", pa.string()),
+        ("direction_id", pa.int8()),
         ("ref_point_m", pa.float32()),
         ("trip_id", pa.string()),
         ("vehicle_id", pa.string()),
@@ -157,28 +158,27 @@ def build(
     con: duckdb.DuckDBPyConnection, silver_glob: str, geometry_path: str, spacing: float
 ) -> pa.Table:
     routes = con.execute(
-        f"SELECT route_pair, direction, wkt_wgs84 FROM read_parquet('{geometry_path}') "
-        "WHERE confidence = 'good' ORDER BY route_pair, direction"
+        f"SELECT route_id, route_key, direction_id, wkt_wgs84 "
+        f"FROM read_parquet('{geometry_path}') "
+        "WHERE confidence = 'good' ORDER BY route_id"
     ).fetchall()
-    log.info("%d route/direction pairs with usable geometry", len(routes))
+    log.info("%d route directions with a usable official path", len(routes))
     # Materialise once and sort by route: a view would rescan every parquet file for each of
     # the thousand-odd routes, which is what made a full build take the best part of an hour.
     log.info("materialising fixes ...")
     con.execute(f"""
         CREATE OR REPLACE TABLE fixes AS
-        SELECT CAST((CAST(route_id AS INT) + 1) / 2 AS INT) AS route_pair,
-               CAST(route_id AS INT) % 2 AS direction,
-               service_date, trip_id, vehicle_id, vehicle_ts, lat, lon
+        SELECT route_id, service_date, trip_id, vehicle_id, vehicle_ts, lat, lon
         FROM read_parquet('{silver_glob}', hive_partitioning=true)
-        WHERE reject_reason IS NULL AND try_cast(route_id AS INT) IS NOT NULL
-        ORDER BY route_pair, direction, trip_id, vehicle_ts
+        WHERE reject_reason IS NULL AND route_id IS NOT NULL
+        ORDER BY route_id, trip_id, vehicle_ts
     """)
     log.info("fixes: %s rows", f"{con.execute('SELECT count(*) FROM fixes').fetchone()[0]:,}")
 
     chunks: list[pa.Table] = []
     total = off_route = 0
     n_ambig_pts = n_ref_pts = 0
-    for i, (route_pair, direction, wkt) in enumerate(routes, 1):
+    for i, (route_id, route_key, direction_id, wkt) in enumerate(routes, 1):
         line_wgs = shapely.from_wkt(wkt)
         line = LineString([TO_M.transform(x, y) for x, y in line_wgs.coords])
         # Indices, not metres: both sides are multiples of `spacing`, but only exactly so in
@@ -188,8 +188,8 @@ def build(
         n_ref_pts += int(line.length // spacing)
         df = con.execute(
             "SELECT service_date, trip_id, vehicle_id, vehicle_ts, lat, lon FROM fixes "
-            "WHERE route_pair = ? AND direction = ? ORDER BY trip_id, vehicle_ts",
-            [route_pair, direction],
+            "WHERE route_id = ? ORDER BY trip_id, vehicle_ts",
+            [route_id],
         ).df()
         if df.empty:
             continue
@@ -222,8 +222,11 @@ def build(
             pa.Table.from_pydict(
                 {
                     "service_date": pa.array(np.concatenate(dates), pa.date32()),
-                    "route_pair": pa.array(np.full(ref_all.size, route_pair), pa.int32()),
-                    "direction": pa.array(np.full(ref_all.size, direction), pa.int8()),
+                    "route_id": pa.array(np.full(ref_all.size, route_id), pa.string()),
+                    "route_key": pa.array(np.full(ref_all.size, route_key), pa.string()),
+                    # A Python list, not np.full: 40 routes carry no UP/DOWN suffix and so
+                    # have a null direction, which an int8 numpy array cannot hold.
+                    "direction_id": pa.array([direction_id] * ref_all.size, pa.int8()),
                     "ref_point_m": pa.array(ref_all, pa.float32()),
                     "trip_id": pa.array(np.concatenate(trips), pa.string()),
                     "vehicle_id": pa.array(np.concatenate(vehs), pa.string()),
@@ -254,7 +257,7 @@ def build(
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--silver", default="data/silver/**/*.parquet")
-    ap.add_argument("--geometry", default="data/marts/route_geometry.parquet")
+    ap.add_argument("--geometry", default="data/marts/route_shapes.parquet")
     ap.add_argument("--out", default="data/marts/crossings.parquet")
     ap.add_argument("--spacing", type=float, default=SPACING_M)
     args = ap.parse_args(argv)

@@ -27,7 +27,7 @@ if str(ROOT) not in sys.path:
 from app import live, route_map  # noqa: E402
 
 WAREHOUSE = ROOT / "data" / "warehouse.duckdb"
-GEOMETRY = ROOT / "data" / "marts" / "route_geometry.parquet"
+GEOMETRY = ROOT / "data" / "marts" / "route_shapes.parquet"
 
 BAND_ORDER = ["early", "am_peak", "midday", "pm_peak", "night"]
 BAND_LABEL = {
@@ -77,9 +77,8 @@ def band_label(band: str) -> str:
     return BAND_LABEL.get(band, band)
 
 
-def route_name(route_pair: int, direction: int) -> str:
-    """Route ids pair as (odd, odd+1); the odd id is direction 1. See docs/data_profile.md."""
-    return str(2 * route_pair - 1 if direction else 2 * route_pair)
+# Routes used to be labelled by arithmetic on the realtime id, which was wrong for 470 of 2,103
+# groups (docs/route_identity.md). The static feed names them, so the name is read, not computed.
 
 
 if not WAREHOUSE.exists():
@@ -100,8 +99,8 @@ st.caption(
 )
 
 overview = query("""
-    SELECT count(DISTINCT (route_pair, direction)) AS route_directions,
-           count(DISTINCT route_pair) AS routes,
+    SELECT count(DISTINCT route_id) AS route_directions,
+           count(DISTINCT route_key) AS routes,
            sum(headways) AS headways,
            count(DISTINCT service_date) AS days,
            round(avg(awt_min), 1) AS avg_wait
@@ -198,23 +197,23 @@ with tab_live:
 
 with tab_route:
     routes = query("""
-        SELECT route_pair, direction, sum(headways) AS headways
-        FROM mart_route_reliability GROUP BY 1, 2 ORDER BY headways DESC
+        SELECT route_id, route_short_name, route_key, direction_name,
+               sum(headways) AS headways
+        FROM mart_route_reliability GROUP BY 1, 2, 3, 4 ORDER BY headways DESC
     """)
     if routes.empty:
         st.info("No routes have enough data yet.")
         st.stop()
     routes["label"] = [
-        f"Route {route_name(r.route_pair, r.direction)}  "
-        f"(direction {r.direction}, {int(r.headways):,} headways)"
+        f"{r.route_short_name}  ({int(r.headways):,} headways)"
         for r in routes.itertuples()
     ]
     picked = st.selectbox("Route", routes["label"], index=0)
     row = routes[routes["label"] == picked].iloc[0]
-    rp, dr = int(row.route_pair), int(row.direction)
+    rid = str(row.route_id)
 
     card = query(
-        "SELECT * FROM mart_route_reliability WHERE route_pair = ? AND direction = ?", (rp, dr)
+        "SELECT * FROM mart_route_reliability WHERE route_id = ?", (rid,)
     )
     card["band_rank"] = card["time_band"].map({b: i for i, b in enumerate(BAND_ORDER)})
     card = card.sort_values("band_rank")
@@ -257,12 +256,12 @@ with tab_route:
     st.subheader("Where on the route the waiting happens")
     points = query("""
         SELECT ref_point_m / 1000.0 AS km_from_start, time_band, awt_min, median_headway_min
-        FROM mart_point_wait WHERE route_pair = ? AND direction = ? ORDER BY ref_point_m
-    """, (rp, dr))
+        FROM mart_point_wait WHERE route_id = ? ORDER BY ref_point_m
+    """, (rid,))
     all_points = query(
         "SELECT ref_point_m / 1000.0 AS km_from_start, ambiguous FROM mart_route_points "
-        "WHERE route_pair = ? AND direction = ? ORDER BY ref_point_m",
-        (rp, dr),
+        "WHERE route_id = ? ORDER BY ref_point_m",
+        (rid,),
     )
     if points.empty:
         st.info("Not enough crossings along this route to chart.")
@@ -284,8 +283,9 @@ with tab_route:
             )
 
     geom = query(
-        "SELECT wkt_wgs84, length_m, median_fit_m, pct_within_150m, n_trips FROM geometry "
-        "WHERE route_pair = ? AND direction = ?", (rp, dr)
+        "SELECT wkt_wgs84, length_m, median_fit_m, pct_within_150m, n_trips_scheduled, "
+        "n_shapes FROM geometry "
+        "WHERE route_id = ?", (rid,)
     )
     if not geom.empty:
         from shapely import from_wkt
@@ -295,8 +295,8 @@ with tab_route:
         st.subheader("The route, as the buses actually drive it")
         flagged = query(
             "SELECT ref_point_m FROM mart_route_points "
-            "WHERE route_pair = ? AND direction = ? AND ambiguous ORDER BY ref_point_m",
-            (rp, dr),
+            "WHERE route_id = ? AND ambiguous ORDER BY ref_point_m",
+            (rid,),
         )
         dropped = route_map.span_paths(line, flagged["ref_point_m"].tolist())
         layers = [pdk.Layer(
@@ -327,9 +327,11 @@ with tab_route:
         ))
         g = geom.iloc[0]
         st.caption(
-            f"Path built from {int(g.n_trips)} observed trips: {g.length_m / 1000:.1f} km, "
-            f"median fix-to-path distance {g.median_fit_m:.0f} m, "
-            f"{g.pct_within_150m:.0f}% of fixes within 150 m. No map data was used."
+            f"The route's **official** path from the static feed, used by "
+            f"{int(g.n_trips_scheduled)} scheduled trips: {g.length_m / 1000:.1f} km. "
+            f"The observed positions sit a median {g.median_fit_m:.0f} m from it, and "
+            f"{g.pct_within_150m:.0f}% within 150 m -- this is the one number in the project "
+            f"checked against something other than its own output."
         )
         if dropped:
             share = route_map.flagged_share(
@@ -351,7 +353,7 @@ with tab_board:
     band = st.selectbox("Time of day", BAND_ORDER, index=3, format_func=band_label)
     min_headways = st.slider("Minimum headways measured", 20, 500, 100, step=20)
     board = query("""
-        SELECT route_pair, direction, awt_min, typical_headway_min, bunching_pct, gap_pct,
+        SELECT route_short_name, awt_min, typical_headway_min, bunching_pct, gap_pct,
                buses, headways, reliability_score
         FROM mart_route_reliability
         WHERE time_band = ? AND headways >= ?
@@ -360,9 +362,7 @@ with tab_board:
     if board.empty:
         st.info("No routes clear that bar in this time band.")
     else:
-        board.insert(0, "route", [route_name(r.route_pair, r.direction)
-                                  for r in board.itertuples()])
-        board = board.drop(columns=["route_pair"])
+        board = board.rename(columns={"route_short_name": "route"})
         left, right = st.columns(2)
         left.subheader("Most reliable")
         left.dataframe(board.head(15), hide_index=True, width="stretch")

@@ -19,8 +19,7 @@ ordered as (
 
     select
         service_date,
-        route_pair,
-        direction,
+        route_id,
         ref_point_m,
         time_band,
         trip_id,
@@ -31,7 +30,7 @@ ordered as (
         lag(vehicle_id)   over w as prev_vehicle_id
     from crossings
     window w as (
-        partition by service_date, route_pair, direction, ref_point_m
+        partition by service_date, route_id, ref_point_m
         order by crossing_ts
     )
 

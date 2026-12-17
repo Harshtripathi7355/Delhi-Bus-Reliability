@@ -4,15 +4,20 @@ models:
   - name: stg_crossings
     description: >
       One row per bus crossing a reference point on its route, in IST, with a time band.
-      Produced by analytics/crossings.py from the silver fixes and the derived route paths.
+      Produced by analytics/crossings.py from the silver fixes and the official route paths
+      in the static feed.
     columns:
-      - name: route_pair
-        description: Physical route, (route_id + 1) / 2. route_id itself is a direction.
+      - name: route_id
+        description: >
+          The static feed's route id: one direction of one named working, joinable to
+          stg_routes. Replaces the route_pair that used to be inferred from the id's parity.
         tests: [not_null]
-      - name: direction
-        description: route_id % 2. The odd id of a pair is direction 1.
+      - name: route_key
+        description: The bus number both directions share, e.g. 102A.
+        tests: [not_null]
+      - name: direction_id
+        description: 1 for the UP working, 0 for DOWN. Null for the 40 routes with no suffix.
         tests:
-          - not_null
           - accepted_values:
               arguments: {values: [0, 1]}
       - name: ref_point_m
@@ -51,6 +56,51 @@ models:
       - name: vehicle_id
         tests: [not_null]
 
+  - name: stg_routes
+    description: >
+      The static feed's routes, with route_key (the bus number) and direction_id split out of
+      route_short_name. This is the route identity the realtime feed does not carry.
+    columns:
+      - name: route_id
+        tests: [not_null, unique]
+      - name: route_short_name
+        tests: [not_null, unique]
+      - name: route_key
+        tests: [not_null]
+
+  - name: stg_stops
+    description: The static feed's 6,862 stops. Not yet used for arrivals.
+    columns:
+      - name: stop_id
+        tests: [not_null, unique]
+      - name: stop_lat
+        description: >
+          The range reaches to 30.0, not Delhi's 29.5: six stops are in Haryana, at Gharaunda,
+          Madhuban and Karnal old bus stand, about 120 km north. They are real -- the feed
+          carries an interstate working -- and were found by this test being too tight.
+        tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 27.5, max_value: 30.0}
+      - name: stop_lon
+        tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 76.5, max_value: 78.0}
+
+  - name: stg_route_shapes
+    description: >
+      The official path of each observed route and how far the buses strayed from it. This is
+      the first check in the project against something other than its own output.
+    columns:
+      - name: route_id
+        tests: [not_null, unique]
+      - name: median_fit_m
+        description: Median distance from an observed fix to the official path, in metres.
+      - name: confidence
+        tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['good', 'low', 'thin']}
+
   - name: mart_point_wait
     description: Average Wait Time per point on a route, by time band.
     columns:
@@ -88,13 +138,16 @@ models:
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: [route_pair, direction, ref_point_m]
+            combination_of_columns: [route_id, ref_point_m]
 
   - name: mart_route_reliability
     description: >
-      The route report card: wait time, bunching and gaps per route, direction, time band
+      The route report card: wait time, bunching and gaps per route direction, time band
       and service day, with a 0-100 score. Observed reliability only, not schedule adherence.
     columns:
+      - name: route_short_name
+        description: The bus number with its direction, as printed on the bus, e.g. 102AUP.
+        tests: [not_null]
       - name: reliability_score
         tests:
           - not_null

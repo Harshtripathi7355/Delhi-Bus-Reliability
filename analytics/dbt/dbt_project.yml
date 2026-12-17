@@ -10,6 +10,8 @@ models:
 
 vars:
   crossings_path: "../../data/marts/crossings.parquet"
+  static_dir: "../../data/static_parquet"
+  route_shapes_path: "../../data/marts/route_shapes.parquet"
   bunching_alpha: 0.25   # headway under this share of typical = bunched
   gap_beta: 2.0          # headway over this multiple of typical = a gap in service
   min_headways_per_point: 5
