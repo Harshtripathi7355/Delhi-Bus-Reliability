@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app import live  # noqa: E402
+from app import live, route_map  # noqa: E402
 
 WAREHOUSE = ROOT / "data" / "warehouse.duckdb"
 GEOMETRY = ROOT / "data" / "marts" / "route_geometry.parquet"
@@ -41,7 +41,7 @@ BAND_LABEL = {
 st.set_page_config(page_title="Delhi Bus Reliability", page_icon="bus", layout="wide")
 
 
-MARTS = ("mart_route_reliability", "mart_point_wait", "fct_headways")
+MARTS = ("mart_route_reliability", "mart_point_wait", "mart_route_points", "fct_headways")
 
 
 @st.cache_resource
@@ -259,13 +259,29 @@ with tab_route:
         SELECT ref_point_m / 1000.0 AS km_from_start, time_band, awt_min, median_headway_min
         FROM mart_point_wait WHERE route_pair = ? AND direction = ? ORDER BY ref_point_m
     """, (rp, dr))
+    all_points = query(
+        "SELECT ref_point_m / 1000.0 AS km_from_start, ambiguous FROM mart_route_points "
+        "WHERE route_pair = ? AND direction = ? ORDER BY ref_point_m",
+        (rp, dr),
+    )
     if points.empty:
         st.info("Not enough crossings along this route to chart.")
     else:
+        chart = points.pivot_table(index="km_from_start", columns="time_band", values="awt_min")
+        # Reindex onto every reference point on the route, so a point with no measurement
+        # becomes a break in the line instead of the chart joining straight across it.
+        if not all_points.empty:
+            chart = chart.reindex(sorted(all_points["km_from_start"].unique()))
         st.line_chart(
-            points.pivot_table(index="km_from_start", columns="time_band", values="awt_min"),
-            x_label="km from the start of the route", y_label="wait (min)",
+            chart, x_label="km from the start of the route", y_label="wait (min)",
         )
+        missing = int(chart.isna().all(axis=1).sum())
+        if missing:
+            st.caption(
+                f"The line breaks at {missing} of this route's {len(chart)} reference points: "
+                "either too few buses crossed them, or the path passes close to itself there and "
+                "the crossing cannot be told apart. The map below marks the second kind."
+            )
 
     geom = query(
         "SELECT wkt_wgs84, length_m, median_fit_m, pct_within_150m, n_trips FROM geometry "
@@ -274,8 +290,32 @@ with tab_route:
     if not geom.empty:
         from shapely import from_wkt
 
-        coords = [[x, y] for x, y in from_wkt(geom.iloc[0].wkt_wgs84).coords]
+        line = from_wkt(geom.iloc[0].wkt_wgs84)
+        coords = [[x, y] for x, y in line.coords]
         st.subheader("The route, as the buses actually drive it")
+        flagged = query(
+            "SELECT ref_point_m FROM mart_route_points "
+            "WHERE route_pair = ? AND direction = ? AND ambiguous ORDER BY ref_point_m",
+            (rp, dr),
+        )
+        dropped = route_map.span_paths(line, flagged["ref_point_m"].tolist())
+        layers = [pdk.Layer(
+            "PathLayer",
+            data=[{"path": coords}],
+            get_path="path",
+            get_color=[220, 70, 40],
+            width_min_pixels=4,
+        )]
+        if dropped:
+            # Drawn over the route, wider, so the eye reads it as a stretch taken out rather
+            # than as a second route.
+            layers.append(pdk.Layer(
+                "PathLayer",
+                data=[{"path": path} for path in dropped],
+                get_path="path",
+                get_color=[130, 130, 145],
+                width_min_pixels=7,
+            ))
         st.pydeck_chart(pdk.Deck(
             map_style=None,
             initial_view_state=pdk.ViewState(
@@ -283,13 +323,7 @@ with tab_route:
                 longitude=sum(c[0] for c in coords) / len(coords),
                 zoom=10.2,
             ),
-            layers=[pdk.Layer(
-                "PathLayer",
-                data=[{"path": coords}],
-                get_path="path",
-                get_color=[220, 70, 40],
-                width_min_pixels=4,
-            )],
+            layers=layers,
         ))
         g = geom.iloc[0]
         st.caption(
@@ -297,6 +331,21 @@ with tab_route:
             f"median fix-to-path distance {g.median_fit_m:.0f} m, "
             f"{g.pct_within_150m:.0f}% of fixes within 150 m. No map data was used."
         )
+        if dropped:
+            share = route_map.flagged_share(
+                route_map.flagged_spans(flagged["ref_point_m"].tolist(), float(g.length_m)),
+                float(g.length_m),
+            )
+            st.caption(
+                f"**Grey** marks the {share:.0f}% of this route where the path comes back close "
+                "to itself. A bus there could be on either strand, so no gap is measured and the "
+                "chart above has no line over those stretches."
+            )
+        else:
+            st.caption(
+                "This route never comes back close to itself, so every reference point on it "
+                "is measured."
+            )
 
 with tab_board:
     band = st.selectbox("Time of day", BAND_ORDER, index=3, format_func=band_label)

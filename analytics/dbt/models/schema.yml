@@ -69,6 +69,27 @@ models:
           arguments:
             expression: "awt_min >= mean_headway_min / 2 - 0.01"
 
+  - name: mart_route_points
+    description: >
+      Every reference point on every route direction, with the flag that says the path passes
+      close to itself there. Unfiltered on purpose: the app needs the dropped points too, to
+      show where the route is measured and where it is not.
+    columns:
+      - name: ref_point_m
+        description: Metres along the route path, in EPSG:32643, at 500 m spacing.
+        tests: [not_null]
+      - name: ambiguous
+        description: True where the path comes back within 100 m of this point 500 m or more away.
+        tests: [not_null]
+      - name: crossings
+        tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, inclusive: true}
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [route_pair, direction, ref_point_m]
+
   - name: mart_route_reliability
     description: >
       The route report card: wait time, bunching and gaps per route, direction, time band
