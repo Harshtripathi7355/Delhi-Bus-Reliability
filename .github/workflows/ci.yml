@@ -89,5 +89,5 @@ jobs:
               airflow dags list
               airflow dags list-import-errors | tee /tmp/errors
               grep -q "No data found" /tmp/errors
-              test "$(airflow dags list | grep -c ^dbp_)" -eq 3
+              test "$(airflow dags list | grep -c ^dbp_)" -eq 4
             '

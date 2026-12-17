@@ -30,11 +30,12 @@ def test_every_dag_file_parses(dagbag):
     assert dagbag.import_errors == {}
 
 
-def test_the_three_dags_are_there(dagbag):
+def test_the_dags_are_there(dagbag):
     assert set(dagbag.dag_ids) == {
         "dbp_hourly_compaction",
         "dbp_daily_analytics",
         "dbp_static_refresh",
+        "dbp_weekly_report",
     }
 
 

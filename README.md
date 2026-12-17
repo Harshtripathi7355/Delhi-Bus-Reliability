@@ -141,13 +141,14 @@ bunching was 7.4%. A depot full of one route's buses is not bunching.
 
 ### Running it on a schedule
 
-Three DAGs in [orchestration/dags](orchestration/dags), behind the `airflow` compose profile:
+Four DAGs in [orchestration/dags](orchestration/dags), behind the `airflow` compose profile:
 
 | DAG | when | what |
 |---|---|---|
 | `dbp_hourly_compaction` | every hour at :20 | raw snapshots → bronze Parquet for the closed hour |
 | `dbp_daily_analytics` | 04:30 IST | silver → route paths → crossings → `dbt build` → the write-ups |
 | `dbp_static_refresh` | 03:00 IST | fetch and validate the static GTFS zip, or skip when none is published |
+| `dbp_weekly_report` | Mondays 06:00 IST | regenerate [docs/weekly_report.md](docs/weekly_report.md) from the marts |
 
 It is one container running `airflow standalone` against SQLite — enough to schedule three DAGs on
 a laptop and explicitly not a production setup. The repository is mounted at `/opt/project` and the
@@ -171,11 +172,11 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
 | 3 | Route geometry, crossings, dbt marts | ✅ 986 paths, 588,431 crossings, 24 dbt nodes green, interpolation median error 2.3 s |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
-| 5 | Streamlit + findings | ✅ app with a live map, and [findings](docs/findings.md); weekly auto-report ⏳ |
+| 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
 
-Not done yet, and listed so nothing here overstates itself: no weekly auto-report, no
-load test, and **no ground-truth validation** — the interpolation has
+Not done yet, and listed so nothing here overstates itself: no load test, no chaos tests,
+and **no ground-truth validation** — the interpolation has
 been checked against itself ([docs/validation.md](docs/validation.md)), but nobody has yet stood at
 a bus stop with a notebook to check the inferred arrivals against reality, and that is the one check
 that would catch an error the method and the feed share.
