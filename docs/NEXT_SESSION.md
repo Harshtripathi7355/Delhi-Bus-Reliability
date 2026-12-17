@@ -68,6 +68,7 @@ scripts\run_dbt.ps1 build                   # headways, wait time, report card
 uv run python -m analytics.profile_rt --out docs\data_profile_rt.md
 uv run python -m analytics.profile_trips --out docs\data_profile_trips.md
 uv run python -m analytics.validate_interpolation --max-routes 980 --out docs\validation.md
+uv run python -m analytics.repeatability --out docs\repeatability.md  # does it repeat?
 uv run streamlit run app\streamlit_app.py
 uv run python -m analytics.weekly_report --out docs\weekly_report.md
 docker compose up -d                           # Redpanda, Console :8080, Postgres :5433

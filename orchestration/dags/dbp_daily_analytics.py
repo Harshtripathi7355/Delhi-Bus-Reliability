@@ -68,6 +68,13 @@ with DAG(
         bash_command=py("analytics.profile_trips", "--out", "docs/data_profile_trips.md"),
         execution_timeout=pendulum.duration(minutes=30),
     )
+    # Asks whether yesterday agrees with the days before it. Cheap, and it is the check that
+    # decides whether anything else in the report card is worth quoting.
+    repeatability = BashOperator(
+        task_id="repeatability",
+        bash_command=py("analytics.repeatability", "--out", "docs/repeatability.md"),
+        execution_timeout=pendulum.duration(minutes=15),
+    )
     validation = BashOperator(
         task_id="validate_interpolation",
         bash_command=py(
@@ -78,5 +85,7 @@ with DAG(
 
     # route_geometry does not feed crossings any more, so it runs alongside them rather than
     # holding them up, but still before dbt, which reads nothing from it.
-    silver >> shapes >> crossings >> marts >> [profile_rt, profile_trips, validation]
+    silver >> shapes >> crossings >> marts >> [
+        profile_rt, profile_trips, validation, repeatability,
+    ]
     silver >> geometry

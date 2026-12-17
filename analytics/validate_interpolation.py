@@ -10,8 +10,12 @@ interpolation can still be held to account using the data itself:
 
 This measures the method, not the feed: it says how much of the error in a crossing time comes from
 interpolating across a gap, which is exactly what decides whether a 'medium' confidence crossing is
-usable. It cannot catch an error the feed and the method share, such as a route path that is wrong
-in the same way for every trip -- only a person at a bus stop can catch that.
+usable. It cannot catch an error the feed and the method share.
+
+One such error has since been ruled out from outside: the route path. Crossings are now measured
+along the operator's own published shape, and the observed positions sit a median 10 m from it
+(`analytics/route_shapes.py`), so the line itself is not wrong. What is still unchecked is whether
+a crossing *time* matches a bus a human saw arrive. Only a person at a bus stop can settle that.
 
     python -m analytics.validate_interpolation --out docs/validation.md
 """
@@ -69,28 +73,26 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float) -
     con = duckdb.connect()
     con.execute("PRAGMA threads=2")
     routes = con.execute(
-        f"SELECT route_pair, direction, wkt_wgs84 FROM read_parquet('{geometry_path}') "
-        f"WHERE confidence = 'good' ORDER BY n_trips DESC LIMIT {max_routes}"
+        f"SELECT route_id, wkt_wgs84 FROM read_parquet('{geometry_path}') "
+        f"WHERE confidence = 'good' ORDER BY n_fixes_observed DESC LIMIT {max_routes}"
     ).fetchall()
     con.execute(f"""
         CREATE OR REPLACE TABLE fixes AS
-        SELECT CAST((CAST(route_id AS INT) + 1) / 2 AS INT) AS route_pair,
-               CAST(route_id AS INT) % 2 AS direction,
-               trip_id, vehicle_ts, lat, lon
+        SELECT route_id, trip_id, vehicle_ts, lat, lon
         FROM read_parquet('{silver_glob}', hive_partitioning=true)
-        WHERE reject_reason IS NULL AND try_cast(route_id AS INT) IS NOT NULL
-        ORDER BY route_pair, direction, trip_id, vehicle_ts
+        WHERE reject_reason IS NULL AND route_id IS NOT NULL
+        ORDER BY route_id, trip_id, vehicle_ts
     """)
 
     out: list[pd.DataFrame] = []
     dense_trips = 0
-    for route_pair, direction, wkt in routes:
+    for route_id, wkt in routes:
         line = LineString([TO_M.transform(x, y) for x, y in shapely.from_wkt(wkt).coords])
         ambig = set(np.round(ambiguous_points(line, spacing) / spacing).astype(np.int64).tolist())
         df = con.execute(
             "SELECT trip_id, vehicle_ts, lat, lon FROM fixes "
-            "WHERE route_pair = ? AND direction = ? ORDER BY trip_id, vehicle_ts",
-            [route_pair, direction],
+            "WHERE route_id = ? ORDER BY trip_id, vehicle_ts",
+            [route_id],
         ).df()
         if df.empty:
             continue
@@ -193,7 +195,7 @@ def report(df: pd.DataFrame, dense_trips_note: str = "") -> str:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--silver", default="data/silver/**/*.parquet")
-    ap.add_argument("--geometry", default="data/marts/route_geometry.parquet")
+    ap.add_argument("--geometry", default="data/marts/route_shapes.parquet")
     ap.add_argument("--max-routes", type=int, default=60)
     ap.add_argument("--spacing", type=float, default=SPACING_M)
     ap.add_argument("--out", default=None)
