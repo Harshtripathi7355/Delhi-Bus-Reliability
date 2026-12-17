@@ -1,14 +1,13 @@
 # dilli-bus-pulse: Delhi Bus Reliability Tracker
 
-> **Stale as of 2026-12-17.** The static GTFS feed arrived and the route identity changed under these numbers; they were computed while unrelated routes were being averaged together. See [route_identity.md](docs/route_identity.md) and the table at the top of [NEXT_SESSION.md](docs/NEXT_SESSION.md) for the current figures.
-
 Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes what that says about
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.
 
-> **The headline:** across **675 routes** and **480,038 measured gaps between buses**, a passenger
-> waits **1.65× longer** than the same buses evenly spaced would require. **11.1%** of gaps are under
-> two minutes — buses arriving in pairs — while **26.6%** are over half an hour.
+> **The headline:** across **903 route directions** (559 distinct bus numbers) and **466,387
+> measured gaps between buses**, a passenger waits **1.9× longer** than the same buses evenly
+> spaced would require. **10.4%** of gaps are under two minutes — buses arriving in pairs — while
+> **29.2%** are over half an hour.
 >
 > Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
 
@@ -21,9 +20,12 @@ Profiling came before the pipeline, and it changed the design three times
    written as the bus starts moving (median 14 s before its first sighting). So Excess Wait Time,
    on-time performance and "ghost trips" are not computable from this feed, and the project measures
    *observed* reliability instead of inventing a schedule to compare against.
-2. **`route_id` is a direction, not a route.** Ids come in (odd, odd+1) pairs; 77.6% have such a
-   sibling, and a pair's trips run the same corridor in opposite directions. Reporting per `route_id`
-   would have double-counted every route in Delhi.
+2. **`route_id` is a direction, not a route — and the pairing cannot be guessed.** Ids looked like
+   they came in (odd, odd+1) pairs, so for weeks the project inferred the physical route
+   arithmetically. When the static feed arrived it showed 102A's two directions are ids **1 and 4**,
+   and that the inference merged unrelated routes in **470 of 2,103** groups. Routes are now named
+   from `routes.txt`, and [docs/route_identity.md](docs/route_identity.md) records what the guess
+   cost: paths from merged groups were wrong eight times as often.
 3. **The `speed` field is backwards.** It correlates **−0.50** with the speed implied by consecutive
    positions, and claims buses are fastest during the evening peak. Every speed here is derived from
    positions; the feed's own field is kept but never used.
@@ -59,32 +61,43 @@ tier and deliberately kept identical, so the two agree.
 | [`ingest/replay.py`](ingest/replay.py) | Replays recorded snapshots into Kafka at N× real time, for tests and load |
 | [`stream/process_positions.py`](stream/process_positions.py) | Watermarked dedupe, per-vehicle stateful GPS validation, rejects to a DLQ |
 | [`analytics/silver.py`](analytics/silver.py) | Merges every recording source, dedupes fixes, applies the cleaning rules |
-| [`analytics/route_geometry.py`](analytics/route_geometry.py) | **Builds each route's path from observed trajectories** — the feed ships no `shapes.txt` |
+| [`analytics/static_gtfs.py`](analytics/static_gtfs.py) | **Loads the static feed** — routes, stops, trips, shapes and 2.7M stop_times — and gives every route its real name and direction |
+| [`analytics/route_shapes.py`](analytics/route_shapes.py) | **The official route paths**, and how far the observed buses stray from them |
+| [`analytics/route_geometry.py`](analytics/route_geometry.py) | Builds a route's path from observed trajectories — now a fallback, and the check on the official shapes |
 | [`analytics/crossings.py`](analytics/crossings.py) | **Linear referencing**: interpolates when each bus passed each point on its route |
 | [`analytics/dbt/`](analytics/dbt/models) | Headways → Average Wait Time → the route report card, with tests |
 | [`app/streamlit_app.py`](app/streamlit_app.py) | Report cards, leaderboards, and the method's limits stated plainly |
 
-### Deriving the route paths
+### The route paths
 
-The feed gives positions but no route shapes and no stops, so both are derived from the buses:
+The realtime feed gives positions but no route shapes, so for most of this project's life the paths
+were derived from the buses themselves ([`analytics/route_geometry.py`](analytics/route_geometry.py)).
+The static feed now ships 3,498 official shapes, so they are read instead
+([`analytics/route_shapes.py`](analytics/route_shapes.py)) — and, usefully, the old derivation can
+finally be checked:
 
-- Each route direction's path is the **p80-length trip** of that direction, simplified. The longest
-  trip is avoided on purpose: some trip ids are never closed and wander off to a depot.
-- The fit is scored as the median distance from other trips' fixes to that line, **measured only
-  inside the reference's extent** — a trip running past either end is longer, not wrong.
-- **986 of 1,232 route directions came out clean: median fix-to-path distance 11.7 m, with 95% of
-  fixes within 150 m.** About 21,300 km of route geometry, from GPS alone. The rest are marked `low`
-  and excluded rather than guessed at.
+- **The observed positions sit a median 10 m from the official path**, with 1,749 of 2,246 observed
+  routes fitting well enough to measure on. This is the only number in the project validated against
+  something other than its own output.
+- **The derivation had been working.** For the 746 routes both methods rate good, the derived path
+  sits a median **12.6 m** from the official one and 84.9% are within 50 m.
+- **But 10% were badly wrong, and two thirds of those came from the broken route pairing** — a path
+  built from two different routes' trajectories is a line through neither. The derived geometry is
+  kept only for the 201 observed routes the static feed does not name.
 - **Where a path passes close to itself, the reference points are flagged and dropped.** A loop or an
   out-and-back makes projection ambiguous: the same spot maps to two distances along the route. Those
-  points are found from the geometry alone, before any position is projected — 6.5% of them.
+  points are found from the geometry alone, before any position is projected. On the official shapes
+  they are **2.0%** of points, down from 6.5% on the derived ones — much of that flagging had been
+  derived paths doubling back through two merged routes, not real loops. The app's route map greys
+  them, so a reader can see where the numbers stop.
 - **The interpolation was held to account by dropping fixes.** Recomputing crossing times from
   every second fix and comparing with the full-density answer gives a **median error of 2.3 s**, with
   **96.4% within 30 s**, over 41,500 crossings. The flag above accounts for **68% of the error tail**:
   on the crossings the pipeline keeps, mean error falls from 9.4 s to 5.9 s and the share off by over
   a minute from 1.49% to 0.53% ([docs/validation.md](docs/validation.md)).
-- Reference points every 500 m then stand in for stops. When static GTFS arrives, real stops project
-  onto the same lines and nothing downstream changes.
+- Reference points every 500 m still stand in for stops. The static feed's **6,862 real stops** are
+  loaded (`stg_stops`) but not yet used for arrivals; projecting them onto the same lines is a change
+  of input, not of method.
 
 ## Running it
 
@@ -172,7 +185,7 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 | 0 | Feed access, recorder, profiling | ✅ 3.64M fixes, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 986 paths, 588,431 crossings, 24 dbt nodes green, interpolation median error 2.3 s |
+| 3 | Route geometry, crossings, dbt marts | ✅ 1,749 official paths, 676,190 crossings, 46 dbt nodes green, interpolation median error 2.3 s |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
 | 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
