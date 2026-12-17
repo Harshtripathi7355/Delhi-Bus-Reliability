@@ -44,3 +44,69 @@ def test_decode_rejects_html():
 @pytest.mark.parametrize("failures,expected", [(0, 0), (1, 5), (2, 10), (3, 20), (20, 300)])
 def test_backoff(failures, expected):
     assert backoff_s(failures) == expected
+
+
+# --- failures that outlive the next success -------------------------------------------------
+
+
+class TestErrorRecord:
+    def recorder(self, tmp_path):
+        from ingest.feed import FeedConfig
+        from ingest.recorder import Recorder
+
+        cfg = FeedConfig(url="https://example.invalid/feed.pb", api_key="not-a-real-key")
+        return Recorder(cfg=cfg, on_snapshot=None, raw_dir=tmp_path, interval_s=1)
+
+    def test_a_failure_is_appended_to_the_error_log(self, tmp_path):
+        import json
+
+        rec = self.recorder(tmp_path)
+        rec.failures = 1
+        rec.record_error(ValueError("feed gave 503"))
+        lines = (tmp_path / "_errors.jsonl").read_text(encoding="utf-8").strip().split("\n")
+        assert len(lines) == 1
+        entry = json.loads(lines[0])
+        assert entry["kind"] == "ValueError"
+        assert entry["error"] == "feed gave 503"
+        assert entry["consecutive"] == 1
+
+    def test_failures_accumulate_rather_than_overwrite(self, tmp_path):
+        rec = self.recorder(tmp_path)
+        rec.record_error(ValueError("one"))
+        rec.record_error(ValueError("two"))
+        lines = (tmp_path / "_errors.jsonl").read_text(encoding="utf-8").strip().split("\n")
+        assert len(lines) == 2
+
+    def test_a_long_error_is_truncated(self, tmp_path):
+        rec = self.recorder(tmp_path)
+        rec.record_error(ValueError("x" * 1000))
+        assert len(rec.last_error["error"]) == 300
+
+    def test_the_last_error_survives_a_later_success(self, tmp_path):
+        """The bug this fixes: the heartbeat is rewritten every poll, so an error vanished."""
+        import json
+
+        rec = self.recorder(tmp_path)
+        rec.record_error(ValueError("transient"))
+        rec.heartbeat("ok")
+        hb = json.loads((tmp_path / "_heartbeat.json").read_text(encoding="utf-8"))
+        assert hb["status"] == "ok"
+        assert hb["last_error"]["error"] == "transient"
+
+    def test_a_clean_run_carries_no_last_error(self, tmp_path):
+        import json
+
+        rec = self.recorder(tmp_path)
+        rec.heartbeat("ok")
+        hb = json.loads((tmp_path / "_heartbeat.json").read_text(encoding="utf-8"))
+        assert "last_error" not in hb
+
+    def test_the_current_error_is_not_duplicated_by_the_carried_one(self, tmp_path):
+        import json
+
+        rec = self.recorder(tmp_path)
+        rec.record_error(ValueError("boom"))
+        rec.heartbeat("error", error="boom")
+        hb = json.loads((tmp_path / "_heartbeat.json").read_text(encoding="utf-8"))
+        assert hb["error"] == "boom"
+        assert "last_error" not in hb

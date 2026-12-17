@@ -19,12 +19,18 @@ evening peak's partly does (0.50). See `findings.md` sections 2 and 6.
 ```powershell
 cd "D:\Harsh Tripathi\Delhi Bus Reliability"
 type data\raw\_heartbeat.json                       # recorder alive? status should be "ok"
+type data\raw\_errors.jsonl                         # every failed poll, if any
 powershell -File scripts\start_recorder.ps1         # restart it if it died (it dies on sleep/reboot)
 git log --oneline -3; git status --short
 ```
 
 The recorder dies whenever the laptop sleeps or reboots and does not resume itself. Restarting is
 always safe: it skips nothing and overwrites nothing.
+
+`_errors.jsonl` is new as of 2026-12-17 evening and the running recorder predates it, so it will
+not appear until the recorder next restarts. Before it existed a failed poll was written to the
+heartbeat and then overwritten by the next success, which is why a run could report four errors
+with no record of what any of them were.
 
 ## Where things stand
 

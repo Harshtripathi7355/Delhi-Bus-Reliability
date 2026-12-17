@@ -70,17 +70,46 @@ class Recorder:
         self.last_feed_ts: int | None = None
         self.failures = 0
         self.stats = {"polls": 0, "written": 0, "unchanged": 0, "errors": 0}
+        self.last_error: dict[str, str] | None = None
         self._stop = False
 
     def stop(self, *_):
         self._stop = True
 
     def heartbeat(self, status: str, **extra):
+        """Overwrite the heartbeat with the current state.
+
+        `last_error` rides along deliberately. The heartbeat is rewritten on every poll, so a
+        failure recorded here used to vanish the moment the next poll succeeded -- which is how a
+        run could report four errors with no way to find out what any of them were.
+        """
         data = {"ts_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "status": status,
                 "last_feed_ts": self.last_feed_ts, **self.stats, **extra}
+        if self.last_error is not None and "error" not in data:
+            data["last_error"] = self.last_error
         hb = self.raw_dir / "_heartbeat.json"
         hb.parent.mkdir(parents=True, exist_ok=True)
         hb.write_text(json.dumps(data, indent=1))
+
+    def record_error(self, exc: Exception) -> None:
+        """Append the failure to `_errors.jsonl`, so it survives the next success.
+
+        Append-only and never rotated on purpose: at four failures in sixteen hundred polls this
+        file grows by bytes a day, and a recorder that fails often enough to fill it has a problem
+        worth seeing in full.
+        """
+        entry = {
+            "ts_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+            "kind": type(exc).__name__,
+            "error": str(exc)[:300],
+            "consecutive": self.failures,
+            "poll": self.stats["polls"],
+        }
+        self.last_error = entry
+        path = self.raw_dir / "_errors.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
 
     def poll_once(self, client: httpx.Client) -> None:
         self.stats["polls"] += 1
@@ -118,6 +147,7 @@ class Recorder:
                     self.stats["errors"] += 1
                     metrics.POLLS.labels("error").inc()
                     log.warning("poll failed (%d in a row): %s", self.failures, exc)
+                    self.record_error(exc)
                     self.heartbeat("error", error=str(exc)[:300])
                 wait = max(self.interval_s - (time.monotonic() - started), backoff_s(self.failures))
                 if max_polls is not None and self.stats["polls"] >= max_polls:
