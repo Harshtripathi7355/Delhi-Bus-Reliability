@@ -129,6 +129,16 @@ whose own per-topic produce counters are an independent check on the producer's.
 The poller target reads as down unless the Kafka sink is running; that is expected, it is started
 on demand.
 
+### The live map
+
+The streaming job upserts the newest fix of every bus into Postgres, and the app's first tab draws
+them, highlighting buses within 250 m of another bus on the same route and direction. The upsert
+refuses to go backwards, so replaying an old batch cannot move a bus to an older position.
+
+The map hides standing buses by default, and that matters more than it sounds: on the overnight
+replay, 580 live buses read as 66.6% bunched, and 54 of them were moving at all. Filtered to those,
+bunching was 7.4%. A depot full of one route's buses is not bunching.
+
 ### Running it on a schedule
 
 Three DAGs in [orchestration/dags](orchestration/dags), behind the `airflow` compose profile:
@@ -161,10 +171,10 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
 | 3 | Route geometry, crossings, dbt marts | ✅ 986 paths, 588,431 crossings, 24 dbt nodes green, interpolation median error 2.3 s |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
-| 5 | Streamlit + findings | ✅ app and [findings](docs/findings.md); weekly auto-report ⏳ |
+| 5 | Streamlit + findings | ✅ app with a live map, and [findings](docs/findings.md); weekly auto-report ⏳ |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |
 
-Not done yet, and listed so nothing here overstates itself: no Postgres live-state sink, no
+Not done yet, and listed so nothing here overstates itself: no weekly auto-report, no
 load test, and **no ground-truth validation** — the interpolation has
 been checked against itself ([docs/validation.md](docs/validation.md)), but nobody has yet stood at
 a bus stop with a notebook to check the inferred arrivals against reality, and that is the one check

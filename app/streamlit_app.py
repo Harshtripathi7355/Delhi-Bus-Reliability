@@ -3,11 +3,13 @@
     uv run streamlit run app/streamlit_app.py
 
 Reads the dbt marts in data/warehouse.duckdb and the derived route paths in
-data/marts/route_geometry.parquet. Read-only: the app never builds anything.
+data/marts/route_geometry.parquet, and -- when the stack is up -- the live state in Postgres.
+Read-only: the app never builds anything.
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import duckdb
@@ -16,6 +18,14 @@ import pydeck as pdk
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# `streamlit run app/streamlit_app.py` puts app/ on sys.path, not the project root, so `app.live`
+# is not importable without this.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from app import live  # noqa: E402
+
 WAREHOUSE = ROOT / "data" / "warehouse.duckdb"
 GEOMETRY = ROOT / "data" / "marts" / "route_geometry.parquet"
 
@@ -55,6 +65,12 @@ def connect() -> duckdb.DuckDBPyConnection:
 @st.cache_data(ttl=300)
 def query(sql: str, params: tuple = ()) -> pd.DataFrame:
     return connect().execute(sql, list(params)).df()
+
+
+@st.cache_data(ttl=15)
+def fetch_live(max_age_s: int) -> pd.DataFrame:
+    """Live positions. Cached for 15 s, which is also how often the feed moves."""
+    return live.fetch(max_age_s=max_age_s)
 
 
 def band_label(band: str) -> str:
@@ -98,9 +114,87 @@ c2.metric("Route directions", f"{int(overview.route_directions):,}")
 c3.metric("Headways measured", f"{int(overview.headways):,}")
 c4.metric("Typical wait", f"{overview.avg_wait:.1f} min")
 
-tab_route, tab_board, tab_method = st.tabs(
-    ["Route report card", "Leaderboards", "Method and limits"]
+tab_live, tab_route, tab_board, tab_method = st.tabs(
+    ["Live map", "Route report card", "Leaderboards", "Method and limits"]
 )
+
+with tab_live:
+    st.caption(
+        "Where every bus is now, from the streaming job's Postgres sink. Needs the stack running: "
+        "`docker compose up -d` and the Spark job. Nothing here comes from the batch tier."
+    )
+    left, right = st.columns([1, 3])
+    max_age = left.slider("Heard from within (seconds)", 60, 900, live.MAX_AGE_S, step=60)
+    radius = right.slider(
+        "Call two buses bunched within (metres)", 50, 1000, int(live.BUNCHED_M), step=50
+    )
+    moving_only = left.checkbox(
+        "Only buses that are moving", value=True,
+        help="A parked bus keeps transmitting. A depot full of one route's buses is not bunching.",
+    )
+    if st.button("Refresh", key="live_refresh"):
+        st.cache_data.clear()
+
+    try:
+        buses = fetch_live(max_age)
+        standing = len(buses)
+        if moving_only:
+            buses = live.moving(buses)
+            standing -= len(buses)
+        buses = live.mark_bunched(buses, radius)
+    except live.LiveStateUnavailable as exc:
+        buses = pd.DataFrame()
+        st.warning(
+            "No live state to show. Start the stack with `docker compose up -d` and run "
+            "`docker compose --profile spark run --rm spark`, then refresh.\n\n"
+            f"Postgres said: {exc}"
+        )
+
+    if not buses.empty:
+        s_ = live.summary(buses)
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Buses live", f"{s_['buses']:,}")
+        m2.metric("Route directions", f"{s_['routes']:,}")
+        m3.metric("Bunched now", f"{s_['bunched']:,}", f"{s_['bunched_pct']}% of live buses")
+        m4.metric("Oldest fix", f"{s_['oldest_age_s']} s ago",
+                  f"{standing:,} standing, hidden" if moving_only else None, delta_color="off")
+
+        # Bunched buses drawn on top and in a different colour: the point of the map is to show
+        # the pairs, and at a few thousand points the rest is a backdrop.
+        plain = buses[~buses.bunched]
+        close = buses[buses.bunched]
+        st.pydeck_chart(
+            pdk.Deck(
+                map_style=None,
+                initial_view_state=pdk.ViewState(
+                    latitude=float(buses.lat.median()),
+                    longitude=float(buses.lon.median()),
+                    zoom=9.5,
+                ),
+                layers=[
+                    pdk.Layer(
+                        "ScatterplotLayer", data=plain, get_position=["lon", "lat"],
+                        get_radius=90, get_fill_color=[70, 130, 180, 140], pickable=True,
+                    ),
+                    pdk.Layer(
+                        "ScatterplotLayer", data=close, get_position=["lon", "lat"],
+                        get_radius=160, get_fill_color=[220, 70, 40, 220], pickable=True,
+                    ),
+                ],
+                tooltip={"text": "{label}\nroute {route_id}\n{age_s} s ago"},
+            )
+        )
+        st.caption(
+            f"Blue: {len(plain):,} buses. Red: {len(close):,} within {radius} m of another bus "
+            "on the same route and direction. A bus parked at a depot still transmits, so some "
+            "red is buses standing together rather than running together."
+        )
+        with st.expander("The bunched buses"):
+            st.dataframe(
+                close[["route_id", "vehicle_id", "label", "trip_id", "age_s"]]
+                .sort_values(["route_id", "vehicle_id"]),
+                use_container_width=True, hide_index=True,
+            )
 
 with tab_route:
     routes = query("""
