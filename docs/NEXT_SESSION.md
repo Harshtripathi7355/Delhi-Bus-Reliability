@@ -1,6 +1,6 @@
 # Resume here
 
-Working notes for whoever picks this up next. Updated 2026-12-17, ~05:00 IST.
+Working notes for whoever picks this up next. Updated 2026-12-17, ~05:45 IST.
 
 ## First, 30 seconds of checks
 
@@ -16,15 +16,16 @@ always safe: it skips nothing and overwrites nothing.
 
 ## Where things stand
 
-Phases 0–3 are done, verified and pushed, plus the Streamlit app, CI, ADRs, the write-ups and
-the observability stack.
+**All six phases of the plan are built.** Everything is pushed and CI is green.
 The headline result is in [findings.md](findings.md); read [data_profile.md](data_profile.md)
 before designing anything downstream.
 
-Verified end to end: Redpanda ingestion, the Spark streaming job (dedupe, state, DLQ, and a rerun
-against the same checkpoint adding nothing), 986 derived route paths, 588,431 crossings, 24 dbt
-nodes green, the app rendering under `AppTest`, and Prometheus scraping the recorder with the
-Grafana dashboard provisioned from disk. 43 tests, CI green.
+Verified end to end: Redpanda ingestion; the Spark streaming job (dedupe, state, DLQ, and a
+rerun against the same checkpoint adding nothing); the Postgres live-state upsert, including that
+an older fix cannot move a bus backwards; 986 derived route paths; 588,431 crossings; 24 dbt nodes
+green; the app rendering under `AppTest`; Prometheus scraping the recorder with the Grafana
+dashboard provisioned from disk; and all four DAGs parsing in the Airflow container, with the
+hourly compaction task actually run there. 93 tests, CI green.
 
 All published numbers now cover 18 hours of feed over two stretches (2026-12-14 afternoon to
 night, and 2026-12-17 overnight). `findings.md`, `data_profile.md`, the README and the app's
@@ -42,7 +43,10 @@ uv run python -m analytics.profile_rt --out docs\data_profile_rt.md
 uv run python -m analytics.profile_trips --out docs\data_profile_trips.md
 uv run python -m analytics.validate_interpolation --max-routes 980 --out docs\validation.md
 uv run streamlit run app\streamlit_app.py
+uv run python -m analytics.weekly_report --out docs\weekly_report.md
+docker compose up -d                           # Redpanda, Console :8080, Postgres :5433
 docker compose --profile observability up -d   # Prometheus :9090, Grafana :3000, no login
+docker compose --profile airflow up -d         # Airflow :8081
 ```
 
 Two environments, on purpose (see [adr/006](adr/006-separate-environments.md)): `.venv` for
@@ -54,18 +58,19 @@ Data on disk (all gitignored, D drive): `data/raw`, `data/bronze`, `data/silver`
 
 ## Next, in order
 
-1. **Phase 4: Airflow DAGs** — static refresh, hourly compaction, the daily analytics chain. Nothing
-   orchestrates the rebuild today; it is run by hand. Airflow is heavy for this laptop, so put it
-   behind a compose profile like the observability stack and keep it off by default.
-2. **Postgres live state and a live map** in the app. Plan's Phase 5 item 1; the only part of the
-   app spec not built.
-3. **Keep recording.** The numbers still rest on 18 hours, with one evening peak and two partial
-   nights. No figure has been seen twice in the same time band. A week would make the findings
-   defensible; `docs/CLOUD_RECORDING.md` is the cheap way to get it.
-4. **Load test** (`ingest/replay.py --speed 50`) and chaos tests. **Ask the user first** — these are
-   the heavy runs.
-5. **Static GTFS**, whenever it arrives: load the `dim_*` tables, then add EWT, on-time performance
-   and ghost trips, and compare the derived stops with the real ones.
+Everything left either needs the user or needs time.
+
+1. **Keep recording.** This is the binding constraint on every number in the repo. 18 hours so far:
+   one evening peak and two partial nights. Nothing has been seen twice in the same time band, so
+   no finding can yet be called typical. `docs/CLOUD_RECORDING.md` is the cheap way to get a week.
+2. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
+   kill the Spark job, stop Postgres under the live sink). **Ask the user first** — these are the
+   heavy runs, and the laptop has no GPU and 16 GB.
+3. **Static GTFS**, whenever it arrives: set `DTS_STATIC_URL` and `dbp_static_refresh` picks it up
+   and validates it. Then load the `dim_*` tables and add excess wait time, on-time performance and
+   trips that never ran — none of which this feed can support on its own.
+4. **Flag self-proximate points in the app's route map too.** They are dropped from headways but
+   the map still draws the whole path.
 
 ### Done since the last note
 
@@ -75,7 +80,12 @@ Data on disk (all gitignored, D drive): `data/raw`, `data/bronze`, `data/silver`
 - Reference points where a route path passes close to itself are flagged `ambiguous` and excluded
   from headways. They are 6.5% of points and carry 68% of the interpolation error tail; dropping
   them takes mean error from 9.4 s to 5.9 s.
-- The whole chain was rebuilt and every published number refreshed.
+- The whole chain was rebuilt and every published number refreshed over 18 hours of feed.
+- Four Airflow DAGs in `orchestration/` (not `airflow/`: that name shadows the installed package),
+  behind the `airflow` compose profile. CI parses them for real by building the image.
+- The Postgres live-state sink and the app's live map, with standing buses hidden by default —
+  without that filter a depot reads as bunching, 66.6% against 7.4%.
+- `analytics/weekly_report.py` and `docs/weekly_report.md`.
 
 ## Waiting on the user
 
