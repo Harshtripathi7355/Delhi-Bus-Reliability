@@ -377,30 +377,38 @@ Every 15 seconds the project records Delhi's live bus feed (GTFS-Realtime Vehicl
 the Delhi Transport Stack). Each snapshot is deduplicated down to distinct GPS fixes, cleaned, and
 turned into reliability metrics:
 
-1. **Route paths are derived from the buses themselves.** The feed ships no `shapes.txt`, so each
-   route's path is built from observed trajectories, and a route whose trips disagree is excluded.
-2. **Reference points every 500 m** stand in for bus stops, which the feed does not carry. The time
-   a bus passed each point is interpolated between its two surrounding GPS fixes. Points where the
-   route path passes close to itself are dropped: a position there cannot be placed on one strand
-   or the other.
-3. **Headway** is the gap between one bus and the next at the same point.
-4. **What you actually wait** is Average Wait Time, `sum(h²) / (2 × sum(h))`, for a passenger
+1. **Route paths are the official ones.** The static GTFS feed ships `shapes.txt`, so each route
+   is measured along the path the operator publishes. The buses sit a median **10 m** from it —
+   the one figure here checked against something other than this project's own output.
+2. **Routes are named, not computed.** The realtime feed sends a bare numeric id; the static feed
+   says that id 1 is `102ADOWN` and id 4 is `102AUP`. Until it arrived the pairing had to be
+   guessed arithmetically, and the guess merged unrelated routes — see `docs/route_identity.md`.
+3. **Reference points every 500 m** stand in for bus stops. The time a bus passed each point is
+   interpolated between its two surrounding GPS fixes. Points where the route path passes close
+   to itself are dropped — grey on the route map — because a position there cannot be placed on
+   one strand or the other.
+4. **Headway** is the gap between one bus and the next at the same point.
+5. **What you actually wait** is Average Wait Time, `sum(h²) / (2 × sum(h))`, for a passenger
    arriving at a random moment.
-5. **Bunched** means a gap under a quarter of that route's own typical gap for that time of day;
+6. **Bunched** means a gap under a quarter of that route's own typical gap for that time of day;
    **long gaps** means over twice it.
 
 ### What this is not
 
-- **Not punctuality.** The feed carries no timetable: every trip is marked `ADDED` and its start
-  time is created as the bus starts moving. So there is no Excess Wait Time, no on-time
-  performance, and no count of trips that never ran. Those need the static GTFS schedule.
+- **Not punctuality.** The static feed does carry a timetable now, but it cannot be joined to what
+  the buses did: only 6.6% of observed trips start at a time the schedule lists for their route,
+  and the nearest scheduled start is a median 5 minutes away. Matching them would be a guess, so
+  there is still no Excess Wait Time, no on-time performance, and no count of trips that never ran.
 - **Not all of Delhi.** The feed carries cluster buses; DTC buses are listed as coming later.
-- **Not stops.** Points every 500 m are a stand-in. A point may sit between two real stops.
-- **Not a long record.** The window recorded so far is short, and a single day's traffic, weather
-  or protest can move these numbers.
+- **Not stops.** Points every 500 m are a stand-in. The static feed's 6,862 real stops are loaded
+  but not yet used for arrivals, so a point may still sit between two of them.
+- **Not a long record.** 18 hours so far: one evening peak, part of a midday, two partial nights,
+  and no morning at all. Nothing has been seen twice in the same time band, so no figure here can
+  yet be called a route's normal behaviour.
+- **Not ground-truthed.** Nobody has stood at a stop with a notebook and checked an arrival time.
 
 The feed's own `speed` field is ignored: it moves opposite to how fast buses are really going
 (correlation −0.50 against speed derived from positions), so every speed here comes from positions.
 
-Full write-up: `docs/data_profile.md` in the repository.
+Full write-up: `docs/findings.md` and `docs/route_identity.md` in the repository.
 """)
