@@ -16,7 +16,7 @@ from common import DEFAULT_ARGS, IST, TAGS, dbt, py
 
 with DAG(
     dag_id="dbp_daily_analytics",
-    description="silver -> route geometry -> crossings -> dbt marts -> docs",
+    description="silver -> route paths -> crossings -> dbt marts -> docs",
     schedule="30 4 * * *",
     start_date=pendulum.datetime(2026, 12, 14, tz=IST),
     catchup=False,
@@ -29,6 +29,16 @@ with DAG(
         bash_command=py("analytics.silver"),
         execution_timeout=pendulum.duration(minutes=30),
     )
+    # The official paths come from the static feed, so they are rebuilt from it each day rather
+    # than derived. If the static feed is absent this task fails and the chain stops, which is
+    # correct: crossings measured against a stale path would be wrong without saying so.
+    shapes = BashOperator(
+        task_id="route_shapes",
+        bash_command=py("analytics.route_shapes"),
+        execution_timeout=pendulum.duration(minutes=30),
+    )
+    # Still built, though no longer what crossings measure against: it covers the 201 observed
+    # routes the static feed does not name, and it is the only check on the official shapes.
     geometry = BashOperator(
         task_id="route_geometry",
         bash_command=py("analytics.route_geometry"),
@@ -66,4 +76,7 @@ with DAG(
         execution_timeout=pendulum.duration(minutes=30),
     )
 
-    silver >> geometry >> crossings >> marts >> [profile_rt, profile_trips, validation]
+    # route_geometry does not feed crossings any more, so it runs alongside them rather than
+    # holding them up, but still before dbt, which reads nothing from it.
+    silver >> shapes >> crossings >> marts >> [profile_rt, profile_trips, validation]
+    silver >> geometry

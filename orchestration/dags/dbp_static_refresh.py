@@ -1,14 +1,18 @@
-"""Pick up the static GTFS schedule, if and when it ever becomes available.
+"""Pick up a newer static GTFS feed, if a URL for one is ever published.
 
-The realtime feed has no schedule in it, so stops, shapes and planned times all have to come from
-a static GTFS zip. None is reachable today: the API key does not serve it and the portal needs a
-browser (docs/data_profile.md). So this DAG checks whether a URL has been configured and skips the
-rest when it has not. A skipped run is the honest outcome -- it says "there was nothing to fetch",
-not "the schedule is up to date".
+A zip did arrive, by hand, on 2026-12-17: it is unpacked at `data/static/gtfs` and loaded by
+`analytics.static_gtfs`, which the daily DAG depends on. So the dimensions exist. What is still
+missing is a *URL*, so that a newer feed can be picked up without someone downloading it -- the
+API key does not serve it and the portal needs a browser (docs/data_profile.md).
 
-When a zip does arrive, the loader for the `dim_*` tables goes in after `fetch`, and the realtime
-metrics that need a schedule -- excess wait time, on-time performance, trips that never ran --
-become computable for the first time.
+This DAG therefore still checks whether a URL has been configured and skips the rest when it has
+not. A skipped run is the honest outcome: it says "there was nothing to fetch", not "the schedule
+is up to date".
+
+The metrics that need a schedule -- excess wait time, on-time performance, trips that never ran --
+turned out *not* to become computable when the zip arrived. Only 6.6% of observed trips start when
+the schedule says, and the nearest scheduled start is a median 5 minutes away, which is not a
+usable key (docs/route_identity.md). Do not add them on a nearest-match guess.
 """
 
 from __future__ import annotations
