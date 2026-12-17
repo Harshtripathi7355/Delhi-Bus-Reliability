@@ -6,8 +6,9 @@ Working notes for whoever picks this up next. Updated 2026-12-17, ~07:40 IST.
 
 The static GTFS feed arrived this morning and the route identity changed under everything
 (**[route_identity.md](route_identity.md)** — read it before anything else). The pipeline, the
-marts, the app and the tests are all migrated and green, but **README.md, findings.md,
-data_profile.md and the app's method tab still quote the old numbers**, computed when unrelated
+marts, the app and the tests are all migrated and green. `docs/findings.md` has been rewritten
+against the new marts; **README.md, data_profile.md and the app's method tab still quote the old
+numbers**, computed when unrelated
 routes were being averaged together. Do not quote them. The new figures, from this morning's
 rebuild, are:
 
@@ -85,9 +86,9 @@ Data on disk (all gitignored, D drive): `data/raw`, `data/bronze`, `data/silver`
 
 Everything left either needs the user or needs time.
 
-1. **Rewrite the four stale documents** listed at the top against the new marts. Worst and best
-   routes especially: they were labelled by the broken arithmetic, so the names published so far
-   are not reliable. Query `mart_route_reliability`, which now carries `route_short_name`.
+1. **Rewrite README.md, data_profile.md and the app's method tab** against the new marts;
+   `docs/findings.md` is already done and is the model to follow. Query
+   `mart_route_reliability`, which now carries `route_short_name`.
 2. **Keep recording.** This is the binding constraint on every number in the repo. 18 hours so far:
    one evening peak and two partial nights. Nothing has been seen twice in the same time band, so
    no finding can yet be called typical. `docs/CLOUD_RECORDING.md` is the cheap way to get a week.
