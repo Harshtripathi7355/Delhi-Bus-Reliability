@@ -86,8 +86,9 @@ def route_waits(con: duckdb.DuckDBPyConnection, start: date, end: date) -> pd.Da
     """Wait per route direction over the window, for routes with enough gaps to mean something."""
     return con.execute(
         """
-        SELECT 2 * route_pair - direction AS route_id,
-               sum(headways)              AS gaps,
+        SELECT route_id,
+               any_value(route_short_name) AS route,
+               sum(headways)               AS gaps,
                round(sum(headways * awt_min) / sum(headways), 2) AS wait_min
         FROM w.main.mart_route_reliability
         WHERE service_date BETWEEN ? AND ?
@@ -102,7 +103,9 @@ def movers(this_week: pd.DataFrame, last_week: pd.DataFrame, n: int = 5) -> pd.D
     """Routes whose wait moved most, comparing only routes measured in both weeks."""
     if this_week.empty or last_week.empty:
         return pd.DataFrame()
-    merged = this_week.merge(last_week, on="route_id", suffixes=("", "_prev"))
+    merged = this_week.merge(
+        last_week.drop(columns=["route"], errors="ignore"), on="route_id", suffixes=("", "_prev")
+    )
     if merged.empty:
         return merged
     merged["change_min"] = (merged["wait_min"] - merged["wait_min_prev"]).round(2)
@@ -163,17 +166,17 @@ def report(
             f"{MIN_HEADWAYS} measured gaps in both windows.\n"
         )
         out.append(
-            moved[["route_id", "gaps", "wait_min_prev", "wait_min", "change_min"]]
+            moved[["route", "gaps", "wait_min_prev", "wait_min", "change_min"]]
             .rename(columns={
-                "route_id": "route", "gaps": "gaps this window",
+                "route": "route", "gaps": "gaps this window",
                 "wait_min_prev": "wait before (min)", "wait_min": "wait now (min)",
                 "change_min": "change (min)",
             })
             .to_markdown(index=False)
         )
     out.append(
-        "\nRoute ids are the feed's own: an odd id and the next even id are the two directions of "
-        "one route (see [data_profile.md](data_profile.md)).\n"
+        "\nRoutes are named as the static feed names them: the bus number with UP or DOWN for the "
+        "direction (see [route_identity.md](route_identity.md)).\n"
     )
     return "\n".join(out) + "\n"
 

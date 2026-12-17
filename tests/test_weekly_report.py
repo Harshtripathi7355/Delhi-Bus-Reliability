@@ -7,7 +7,10 @@ from analytics.weekly_report import MIN_HEADWAYS, movers, report
 
 
 def waits(rows):
-    return pd.DataFrame(rows, columns=["route_id", "gaps", "wait_min"])
+    """(route_id, gaps, wait_min). The route's printed name is derived from the id."""
+    df = pd.DataFrame(rows, columns=["route_id", "gaps", "wait_min"])
+    df["route"] = [f"{r}UP" for r in df["route_id"]]
+    return df[["route_id", "route", "gaps", "wait_min"]]
 
 
 def test_movers_shows_the_best_and_worst_changes():
@@ -22,6 +25,16 @@ def test_a_route_measured_in_only_one_window_is_not_compared():
     now = waits([[1, 500, 10.0], [9, 500, 30.0]])
     before = waits([[1, 500, 12.0]])
     assert movers(now, before)["route_id"].tolist() == [1]
+
+
+def test_the_previous_window_does_not_bring_its_own_name_column():
+    # Both frames carry `route`; merging them without dropping one leaves route/route_prev and
+    # the report then has no plain `route` to print.
+    now = waits([[1, 500, 10.0]])
+    before = waits([[1, 500, 12.0]])
+    out = movers(now, before)
+    assert "route" in out.columns
+    assert "route_prev" not in out.columns
 
 
 @pytest.mark.parametrize("missing", ["now", "before"])
@@ -61,3 +74,21 @@ def test_the_no_comparison_case_says_why():
                   date(2026, 12, 11), date(2026, 12, 17),
                   date(2026, 12, 4), date(2026, 12, 10))
     assert f"at least {MIN_HEADWAYS} measured gaps" in text
+
+
+def test_the_report_prints_the_route_name_not_its_id():
+    """The whole point of the static feed: a reader sees 641UP, not 641."""
+    now = waits([[641, 500, 10.0]])
+    before = waits([[641, 500, 20.0]])
+    cov = pd.DataFrame(
+        [{"service_date": "2026-12-17", "hours_recorded": 6, "crossings": 1_000}]
+    )
+    head = pd.Series({
+        "awt_min": 10.0, "even_floor_min": 5.0, "unevenness": 2.0,
+        "pct_wait_over_gap": 20.0, "points": 100,
+    })
+    text = report(
+        cov, head, pd.DataFrame(), movers(now, before),
+        date(2026, 12, 11), date(2026, 12, 17), date(2026, 12, 4), date(2026, 12, 10),
+    )
+    assert "641UP" in text
