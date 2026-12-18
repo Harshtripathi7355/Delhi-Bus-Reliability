@@ -41,33 +41,32 @@ not appear until the recorder next restarts. Before it existed a failed poll was
 heartbeat and then overwritten by the next success, which is why a run could report four errors
 with no record of what any of them were.
 
-## Where things stand
+## What has been verified end to end
 
-**All six phases of the plan are built.** Everything is pushed and CI is green.
-The headline result is in [findings.md](findings.md); read [data_profile.md](data_profile.md)
-before designing anything downstream.
+All six phases of the plan are built, everything is pushed, and CI is green. The headline result is
+in [findings.md](findings.md); read [data_profile.md](data_profile.md) before designing anything
+downstream. Counts live in those documents rather than here, so this note cannot go stale against
+them.
 
-Verified end to end: Redpanda ingestion; the Spark streaming job (dedupe, state, DLQ, and a
-rerun against the same checkpoint adding nothing); the Postgres live-state upsert, including that
-an older fix cannot move a bus backwards; 986 derived route paths; 588,431 crossings; 24 dbt nodes
-green; the app rendering under `AppTest`; Prometheus scraping the recorder with the Grafana
-dashboard provisioned from disk; and all four DAGs parsing in the Airflow container, with the
-hourly compaction task actually run there. 93 tests, CI green.
-
-All published numbers now cover 18 hours of feed over two stretches (2026-12-14 afternoon to
-night, and 2026-12-17 overnight). `findings.md`, `data_profile.md`, the README and the app's
-method tab were updated together and agree.
+Checked for real, not just written: Redpanda ingestion; the Spark streaming job (dedupe, state,
+DLQ, and a rerun against the same checkpoint adding nothing); the Postgres live-state upsert,
+including that an older fix cannot move a bus backwards; the official route paths and the crossings
+built on them; dbt building clean; the app rendering under `AppTest`; Prometheus scraping the
+recorder with the Grafana dashboard provisioned from disk; and all four DAGs parsing in the Airflow
+container, with the hourly compaction task actually run there.
 
 ### Rebuild everything
 
 ```powershell
+# In this order: route_shapes scores the official paths against the observed fixes,
+# so silver has to exist first, and crossings need the stops.
 uv run python -m analytics.static_gtfs      # static GTFS zip -> dim_* parquet
-uv run python -m analytics.route_shapes     # official route paths + observed fit
-uv run python -m analytics.route_stops      # real stops placed on those paths (crossings need these)
 uv run python -m ingest.to_parquet          # raw -> bronze
 uv run python -m analytics.silver           # bronze (+ recordings) -> silver
-uv run python -m analytics.route_geometry   # route paths from GPS
+uv run python -m analytics.route_shapes     # official route paths + observed fit
+uv run python -m analytics.route_stops      # real stops placed on those paths (crossings need these)
 uv run python -m analytics.crossings        # linear referencing
+uv run python -m analytics.route_geometry   # route paths from GPS, kept for the comparison
 scripts\run_dbt.ps1 build                   # headways, wait time, report card
 uv run python -m analytics.profile_rt --out docs\data_profile_rt.md
 uv run python -m analytics.profile_trips --out docs\data_profile_trips.md
@@ -91,16 +90,13 @@ Data on disk (all gitignored, D drive): `data/raw`, `data/bronze`, `data/silver`
 
 Everything left either needs the user or needs time.
 
-1. **Rewrite `docs/data_profile.md`** against the new marts — the last document still carrying a
-   staleness banner. `docs/findings.md` is the model to follow. Its section on `route_id` pairing
-   is the part that most needs replacing: that inference is what `route_identity.md` disproves.
-2. **Keep recording.** This is the binding constraint on every number in the repo. 18 hours so far:
+1. **Keep recording.** This is the binding constraint on every number in the repo. 18 hours so far:
    one evening peak and two partial nights. Nothing has been seen twice in the same time band, so
    no finding can yet be called typical. `docs/CLOUD_RECORDING.md` is the cheap way to get a week.
-3. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
+2. **Load test** (`ingest/replay.py --speed 50`) and **chaos tests** (restart Redpanda mid-stream,
    kill the Spark job, stop Postgres under the live sink). **Ask the user first** — these are the
    heavy runs, and the laptop has no GPU and 16 GB.
-4. ~~Switch crossings over to real stops.~~ **Done 2026-12-17 night.** What is left at stop level:
+3. ~~Switch crossings over to real stops.~~ **Done 2026-12-17 night.** What is left at stop level:
    a single stop in a single time band carries a median of only 8 headways (60 at most), so
    stop-level figures are indicative where route-level ones are solid. More recording is the only
    fix. The old plan, kept for the record:
@@ -117,7 +113,7 @@ Everything left either needs the user or needs time.
    Expect the aggregate numbers to barely move — real stops sit a median 492 m apart against the
    stand-in's 500 m (findings.md section 7) — so this buys named stops, not different answers.
    A full crossings rebuild is about 8 minutes on 29 hours of feed.
-5. **Do not** add on-time performance or excess wait time on a nearest-start-time match. Only 6.6%
+4. **Do not** add on-time performance or excess wait time on a nearest-start-time match. Only 6.6%
    of observed trips start when the schedule says; the nearest scheduled start is a median 5 min
    away. The last section of [route_identity.md](route_identity.md) has the numbers.
 

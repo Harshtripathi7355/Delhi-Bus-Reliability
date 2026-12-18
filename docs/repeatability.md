@@ -9,19 +9,20 @@ of them measures nothing.
 
 ## 1. How much can be compared at all
 
-Of **1,852** (route, band) cells thick enough to use, **548** were seen on more than one day (29.6%).
+Of **1,888** (route, band) cells thick enough to use, **710** were seen on more than one day (37.6%).
 
 | time band | days seen | cells |
 |---|---|---|
 | Early (04-07) | 1 | 237 |
 | Early (04-07) | 2 | 2 |
-| Morning peak (07-11) | 1 | 352 |
+| Morning peak (07-11) | 1 | 351 |
 | Morning peak (07-11) | 2 | 2 |
 | Midday (11-16) | 1 | 102 |
 | Evening peak (16-21) | 1 | 359 |
-| Evening peak (16-21) | 2 | 407 |
-| Night (21-04) | 1 | 254 |
-| Night (21-04) | 2 | 137 |
+| Evening peak (16-21) | 2 | 406 |
+| Night (21-04) | 1 | 129 |
+| Night (21-04) | 2 | 296 |
+| Night (21-04) | 3 | 4 |
 
 ## 2. How far a route moves between days
 
@@ -29,12 +30,12 @@ Range between a cell's best and worst day, as a share of its own mean wait:
 
 | percentile | spread |
 |---|---|
-| p25 | 15% |
+| p25 | 16% |
 | p50 | 33% |
-| p75 | 56% |
-| p90 | 78% |
+| p75 | 53% |
+| p90 | 75% |
 
-Median **33%**, over 548 repeated cells.
+Median **33%**, over 710 repeated cells.
 
 In plain terms: the typical route's wait moves by about 33% of itself between one day and the next. A route reported at 20 minutes might be 17–23 minutes on any given day.
 
@@ -42,14 +43,14 @@ In plain terms: the typical route's wait moves by about 33% of itself between on
 
 | route | band | days | mean wait | best day | worst day | spread |
 |---|---|---|---|---|---|---|
-| 0901(NS)DOWN | Night (21-04) | 2 | 17.3 min | 4.3 | 30.3 | 150% |
-| ML06DOWN | Night (21-04) | 2 | 21.1 min | 9.0 | 33.2 | 114% |
-| 889STL-RHND-2DOWN | Night (21-04) | 2 | 15.2 min | 6.5 | 23.9 | 114% |
-| 356STL-DWS-22UP | Night (21-04) | 2 | 11.5 min | 5.0 | 18.0 | 113% |
-| 411LNKSTLUP | Night (21-04) | 2 | 15.9 min | 7.1 | 24.8 | 111% |
+| 879DOWN | Night (21-04) | 2 | 23.4 min | 7.3 | 39.4 | 137% |
+| 889STL-RHND-2DOWN | Night (21-04) | 2 | 14.7 min | 6.5 | 22.8 | 111% |
 | VASANT VIHAR METRO STATION - ANDHERIA BAGH MORE / CHHATARPUR METRO STATION  UP | Evening peak (16-21) | 2 | 28.1 min | 12.8 | 43.5 | 109% |
 | 311ADOWN | Evening peak (16-21) | 2 | 20.6 min | 9.6 | 31.6 | 107% |
-| D-0501DOWN | Night (21-04) | 2 | 16.3 min | 8.1 | 24.6 | 101% |
+| D-006UP | Night (21-04) | 2 | 19.5 min | 9.1 | 29.9 | 107% |
+| ML06DOWN | Night (21-04) | 2 | 19.2 min | 9.0 | 29.4 | 106% |
+| D-1104DOWN | Night (21-04) | 2 | 22.6 min | 10.7 | 34.6 | 106% |
+| 778DOWN | Night (21-04) | 2 | 17.3 min | 8.2 | 26.4 | 105% |
 
 **Most stable routes** — a figure for these can be quoted:
 
@@ -57,12 +58,12 @@ In plain terms: the typical route's wait moves by about 33% of itself between on
 |---|---|---|---|---|---|---|
 | D-9908UP | Evening peak (16-21) | 2 | 22.5 min | 22.5 | 22.5 | 0% |
 | 159UP | Evening peak (16-21) | 2 | 8.8 min | 8.8 | 8.8 | 0% |
-| 740EXTDOWN | Night (21-04) | 2 | 15.5 min | 15.4 | 15.5 | 0% |
 | 539UP | Evening peak (16-21) | 2 | 12.7 min | 12.7 | 12.7 | 1% |
 | 725UP | Evening peak (16-21) | 2 | 25.3 min | 25.2 | 25.3 | 1% |
+| 114UP | Night (21-04) | 2 | 22.8 min | 22.8 | 22.9 | 1% |
 | GL-23UP | Evening peak (16-21) | 2 | 8.6 min | 8.6 | 8.7 | 1% |
+| 764STL-DWS2UP | Night (21-04) | 2 | 18.5 min | 18.4 | 18.5 | 1% |
 | 544DOWN | Evening peak (16-21) | 2 | 13.3 min | 13.3 | 13.4 | 1% |
-| 479UP | Evening peak (16-21) | 2 | 13.5 min | 13.4 | 13.5 | 1% |
 
 ## 3. Does the league table hold from day to day?
 
@@ -71,10 +72,10 @@ mean the ranking is identical; 0 would mean yesterday's ranking tells you nothin
 
 | time band | day A | day B | routes | Spearman |
 |---|---|---|---|---|
-| Night (21-04) | 2026-12-14 | 2026-12-17 | 133 | **0.234** |
-| Evening peak (16-21) | 2026-12-14 | 2026-12-17 | 407 | **0.491** |
+| Night (21-04) | 2026-12-14 | 2026-12-17 | 300 | **0.244** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-17 | 406 | **0.492** |
 
-Strongest agreement between two days: **0.491**.
+Strongest agreement between two days: **0.492**.
 
 The ranking partly holds: there is real signal, but a route's position moves enough that only the extremes should be read as the route's own behaviour.
 
