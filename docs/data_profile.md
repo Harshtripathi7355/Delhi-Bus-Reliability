@@ -4,7 +4,7 @@ Findings from profiling the recorded feed.
 
 **Data behind this page:** **36.5 hours of feed** across three service days (the project's service
 date runs 04:00 to 04:00 IST), merged and deduped into the silver layer: **6,479,026 distinct GPS
-fixes**, 6,649 vehicles, 2,603 route ids, 112,351 trips, 0.285% rejected, each fix sent 1.63 times
+fixes**, 6,649 vehicles, 2,603 route ids, 112,351 trips, 0.249% rejected, each fix sent 1.63 times
 on average.
 
 | service date | hours recorded | window (IST) |
@@ -194,11 +194,18 @@ hundred after midnight.
   in 112,351 trips it was invisible, and it will not stay that way.
 - **Median trip span is 28 minutes**, p90 is 122 minutes. The longest is 683 minutes, which is not a
   real trip: some trip ids are never closed. Trips need a sanity cap before being used.
-- **Data quality is good, and holds as the record grows.** Of 6.48M fixes only **0.285%** are
-  rejected: 11,858 stale (fix older than 5 minutes), 3,076 GPS jumps (implied speed over
-  120 km/h), 2,550 outside the NCR box and 964 with a vehicle timestamp in the future. No zero
+- **Data quality is good, and holds as the record grows.** Of 6.48M fixes only **0.249%** are
+  rejected: 11,858 stale (fix older than 5 minutes), 3,079 GPS jumps (implied speed over
+  120 km/h), 1,128 with a vehicle timestamp in the future and 49 outside the service box. No zero
   coordinates and no duplicate vehicles within a snapshot. The rate was 0.292% at 3.64M fixes and
   0.281% at 6.06M, so nothing has degraded as the record has nearly doubled.
+- **The geofence was rejecting real buses until 2026-12-18.** Its northern edge sat below the
+  operator's own northernmost stop, so fixes on the Karnal interstate working counted as GPS error:
+  "outside the service box" fell from 2,550 to 49 when the bound was corrected. A filter like this
+  fails silently by construction -- there is no error and nothing in a log, only numbers that are
+  quietly missing -- so its bounds are now derived from the extent of the static feed's stops and
+  checked by `tests/test_geofence.py`. The remaining 49 are the genuine article: fixes a long way
+  from anywhere the operator runs.
 - **Feed latency is low.** `feed_ts − vehicle_ts` is 13 s at p50 and 33 s at p90.
 - **Only cluster buses.** The portal says DTC buses are coming "soon", so coverage is partial. Vehicle
   registrations are overwhelmingly `DL1PD*` and `DL51*` series.

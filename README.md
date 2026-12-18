@@ -194,7 +194,7 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 | 0 | Feed access, recorder, profiling | ✅ 6.48M fixes over 36.5 h, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 1,861 official paths, 1,096,583 crossings at real stops, 52 dbt nodes green |
+| 3 | Route geometry, crossings, dbt marts | ✅ 1,861 official paths, 1,096,613 crossings at real stops, 52 dbt nodes green |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
 | 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |

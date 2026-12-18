@@ -46,7 +46,7 @@
 
 | rows | pct_zero_or_null | pct_outside_ncr | dup_vehicle_in_same_snapshot | pct_repeated_fix | pct_stale_over_5min | pct_vehicle_ts_in_future |
 |---|---|---|---|---|---|---|
-| 6,885,947 | 0.00 | 0.03 | 0 | 27.84 | 2.27 | 0.01 |
+| 6,885,947 | 0.00 | 0.00 | 0 | 27.84 | 2.27 | 0.01 |
 
 ## Latency: feed_ts − vehicle_ts (s), distinct fixes only
 

@@ -209,8 +209,26 @@ Two things also improved on the way:
   route's line, not one of 64,966 lands more than 250 m away, and the scheduled stop order agrees
   with the geometry on **99.5%** of routes.
 
-One caution the stop-level view introduces. A route carries plenty of headways, but a single stop
-in a single time band carries a median of **8** — 70 at most. Route-level figures are solid;
+**Terminals are mostly missing, and that is the definition's doing.** A crossing is a bus passing a
+point, which requires a fix on each side of it. A route's first stop usually sits at the very start
+of its path, so there is no "before" to report from, and its last stop sits at the end. Measured
+across all 1,851 routes:
+
+| stop | share with any arrival measured |
+|---|---|
+| first stop of the route | **26.5%** |
+| last stop of the route | **60.3%** |
+| every stop in between | **97.2%** |
+
+Nothing is going wrong; a terminal departure is simply not the same event as a pass-by, and this
+method only sees pass-bys. But it matters for reading the report card, because a terminal is where
+a journey starts, and the per-route stop chart therefore thins out at both ends for a reason that
+has nothing to do with the service. Treating the first fix at or after a terminal as an arrival
+would close the gap and is worth doing; it is a change to what a crossing *means*, so it is not
+being made quietly as part of a figure refresh.
+
+One further caution the stop-level view introduces. A route carries plenty of headways, but a single
+stop in a single time band carries a median of **8** — 70 at most. Route-level figures are solid;
 stop-level ones are indicative, and the app's per-stop chart should be read as a shape along the
 route rather than as a measurement of any one stop.
 
