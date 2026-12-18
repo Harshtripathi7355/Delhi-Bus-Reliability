@@ -81,10 +81,10 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float,
     ).fetchall()
     con.execute(f"""
         CREATE OR REPLACE TABLE fixes AS
-        SELECT route_id, trip_id, vehicle_ts, lat, lon
+        SELECT service_date, route_id, trip_id, vehicle_ts, lat, lon
         FROM read_parquet('{silver_glob}', hive_partitioning=true)
         WHERE reject_reason IS NULL AND route_id IS NOT NULL
-        ORDER BY route_id, trip_id, vehicle_ts
+        ORDER BY route_id, service_date, trip_id, vehicle_ts
     """)
     # The same stops the pipeline measures at, so this validates what ships rather than a
     # spacing nothing uses any more.
