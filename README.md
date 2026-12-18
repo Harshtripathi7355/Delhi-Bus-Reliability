@@ -4,12 +4,12 @@ Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes wh
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.
 
-> **The headline:** across **958 route directions** (575 distinct bus numbers) and **645,416
-> measured gaps between buses at named stops**, a passenger waits **2.0× longer** than the same
+> **The headline:** across **981 route directions** (587 distinct bus numbers) and **693,013
+> measured gaps between buses at named stops**, a passenger waits **1.96× longer** than the same
 > buses evenly spaced would require. **10.9%** of gaps are under two minutes — buses arriving in
-> pairs — while **26.9%** are over half an hour.
+> pairs — while **27.2%** are over half an hour.
 >
-> And unevenness **rises through the day**, from 1.68× at dawn to **2.35× at night** — the opposite
+> And unevenness **rises through the day**, from 1.68× at dawn to **2.09× at night** — the opposite
 > of what traffic would predict.
 >
 > Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
@@ -79,14 +79,14 @@ The static feed now ships 3,498 official shapes, so they are read instead
 ([`analytics/route_shapes.py`](analytics/route_shapes.py)) — and, usefully, the old derivation can
 finally be checked:
 
-- **The observed positions sit a median 10.5 m from the official path**, with 1,866 of 2,383
+- **The observed positions sit a median 10.5 m from the official path**, with 1,861 of 2,388
   observed routes fitting well enough to measure on. This is the only number in the project validated against
   something other than its own output.
-- **The derivation had been working.** For the 746 routes both methods rate good, the derived path
-  sits a median **12.6 m** from the official one and 84.9% are within 50 m.
+- **The derivation had been working.** For the 753 routes both methods rate good, the derived path
+  sits a median **12.6 m** from the official one and 84.6% are within 50 m.
 - **But 10% were badly wrong, and two thirds of those came from the broken route pairing** — a path
   built from two different routes' trajectories is a line through neither. The derived geometry is
-  kept only for the 201 observed routes the static feed does not name.
+  kept only for the observed routes the static feed does not name.
 - **Where a path passes close to itself, the reference points are flagged and dropped.** A loop or an
   out-and-back makes projection ambiguous: the same spot maps to two distances along the route. Those
   points are found from the geometry alone, before any position is projected. On the official shapes
@@ -190,10 +190,10 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 
 | Phase | | |
 |---|---|---|
-| 0 | Feed access, recorder, profiling | ✅ 6.06M fixes over 29 h, profile written |
+| 0 | Feed access, recorder, profiling | ✅ 6.48M fixes over 36.5 h, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 1,866 official paths, 1,038,872 crossings at real stops, 52 dbt nodes green |
+| 3 | Route geometry, crossings, dbt marts | ✅ 1,861 official paths, 1,096,583 crossings at real stops, 52 dbt nodes green |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
 | 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |

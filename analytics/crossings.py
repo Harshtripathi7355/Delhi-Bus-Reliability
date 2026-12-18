@@ -40,6 +40,7 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
@@ -97,6 +98,20 @@ def crossings_for_trip(
         return empty, empty, empty.astype(np.int64)
     refs = np.arange(spacing, float(np.max(dist)) + spacing, spacing)
     return crossings_at(dist, ts, refs, max_gap_s)
+
+
+def trip_groups(df: pd.DataFrame):
+    """One trajectory per trip *per service date*, which is not the same as per trip id.
+
+    A trip id encodes a route and a departure time -- `3415_22_47_398` is route 3415 leaving at
+    22:47 -- so the operator reuses it every day on whichever bus is rostered. Grouping on the id
+    alone splices two different evenings into one trajectory running backwards and forwards across
+    days. Exactly one id collided at 112,351 trips, so this was invisible until it was looked for,
+    and it gets worse with every day recorded.
+
+    Returns the groupby, so callers get `((service_date, trip_id), group)` pairs.
+    """
+    return df.groupby(["service_date", "trip_id"], sort=False)
 
 
 def crossings_at(
@@ -275,7 +290,7 @@ def build(
         n_stop_routes += int(at_stops)
         df = con.execute(
             "SELECT service_date, trip_id, vehicle_id, vehicle_ts, lat, lon FROM fixes "
-            "WHERE route_id = ? ORDER BY trip_id, vehicle_ts",
+            "WHERE route_id = ? ORDER BY service_date, trip_id, vehicle_ts",
             [route_id],
         ).df()
         if df.empty:
@@ -291,7 +306,7 @@ def build(
         df = df.assign(dist=shapely.line_locate_point(line, pts[on_route]))
 
         refs, tss, gaps, trips, vehs, dates = [], [], [], [], [], []
-        for trip_id, g in df.groupby("trip_id", sort=False):
+        for (_date, trip_id), g in trip_groups(df):
             r, t, gp = crossings_at(
                 g["dist"].to_numpy(), g["vehicle_ts"].to_numpy(dtype=np.float64), route_refs
             )

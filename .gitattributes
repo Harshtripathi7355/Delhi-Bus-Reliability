@@ -1,0 +1,6 @@
+# This repo is developed on Windows and its text files are stored with CRLF, which is fine for
+# everything that only ever runs there. Shell scripts are the exception: scripts/cloud_record.sh
+# runs on Linux in a cloud session, and a CRLF there makes `#!/usr/bin/env bash` into a request for
+# an interpreter named "bash\r", which does not exist. An editor or a script that rewrites the file
+# on Windows will silently reintroduce it, so git is told to store and check these out as LF.
+*.sh text eol=lf

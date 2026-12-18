@@ -18,27 +18,27 @@ the timetable's fault.
 | service days | 3 |
 | route directions | 981 |
 | bus numbers | 587 |
-| headways measured | 691,454 |
+| headways measured | 693,013 |
 | mean AWT | 17.33 min |
-| mean typical gap | 17.65 min |
+| mean typical gap | 17.66 min |
 | **unevenness** | **1.96x** |
 | stops scored | 4,889 |
 | ... under 3,378 distinct names | two directions of a road usually share one name |
-| (stop, band, day) cells | 61,312 |
-| cells whose AWT exceeds their own mean gap | 14,740 (24.0%) |
+| (stop, band, day) cells | 61,365 |
+| cells whose AWT exceeds their own mean gap | 14,765 (24.1%) |
 
 ## By time band
 
 | time band | route directions | headways | AWT | typical gap | **unevenness** | bunched | gaps |
 |---|---|---|---|---|---|---|---|
-| Early (04-07) | 260 | 46,383 | 11.1 min | 13.3 min | **1.67x** | 13.2% | 17.4% |
-| Morning peak (07-11) | 378 | 77,250 | 11.4 min | 12.7 min | **1.78x** | 13.4% | 19.9% |
+| Early (04-07) | 265 | 47,684 | 11.2 min | 13.3 min | **1.68x** | 13.2% | 17.3% |
+| Morning peak (07-11) | 378 | 77,435 | 11.3 min | 12.7 min | **1.78x** | 13.4% | 19.9% |
 | Midday (11-16) | 120 | 14,420 | 6.2 min | 6.8 min | **1.80x** | 13.3% | 19.6% |
-| Evening peak (16-21) | 805 | 402,485 | 19.3 min | 19.7 min | **1.96x** | 14.2% | 20.7% |
-| Night (21-04) | 473 | 150,916 | 20.8 min | 19.9 min | **2.10x** | 15.2% | 22.5% |
+| Evening peak (16-21) | 805 | 402,509 | 19.3 min | 19.7 min | **1.96x** | 14.2% | 20.7% |
+| Night (21-04) | 473 | 150,965 | 20.8 min | 19.9 min | **2.09x** | 15.2% | 22.4% |
 
-Evenest band: **Early (04-07)** at 1.67x.
-Most uneven: **Night (21-04)** at 2.10x.
+Evenest band: **Early (04-07)** at 1.68x.
+Most uneven: **Night (21-04)** at 2.09x.
 
 ## What this table cannot tell you
 

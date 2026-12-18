@@ -39,6 +39,11 @@ work is to start it, keep it alive, and report. Do not refactor or "improve" the
 - **Do not modify, commit to, or push `main`.** Push only through the script, which pushes only to the recordings branch.
 - **Never print, echo, log or commit `DTS_API_KEY`.** It is in the environment already. If it is missing, stop and tell the user to add it to the environment settings (Part 1, step 2).
 - Do not delete anything on the `recordings` branch, and do not force-push.
+- **You may not be the only writer on `recordings`.** The laptop's own hourly compaction task
+  pushes there too, so a rejected push is normal rather than a fault. The script handles it:
+  `push_retry` rebases onto whatever landed first and tries again, up to four times. Because every
+  run writes its own `part-<run_id>.parquet`, two writers never collide on a file. Do not work
+  around a rejected push by force-pushing or by resetting the branch.
 - Keep the machine light: run one recorder only, and run no other heavy jobs.
 
 ### Step 1: Preflight (about 10 s)

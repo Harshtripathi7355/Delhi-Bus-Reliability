@@ -40,6 +40,7 @@ from analytics.crossings import (
     ambiguous_among,
     crossings_at,
     load_stops,
+    trip_groups,
 )
 
 log = logging.getLogger("validate")
@@ -104,8 +105,8 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float,
             np.flatnonzero(np.isin(route_refs, ambiguous_among(line, route_refs))).tolist()
         )
         df = con.execute(
-            "SELECT trip_id, vehicle_ts, lat, lon FROM fixes "
-            "WHERE route_id = ? ORDER BY trip_id, vehicle_ts",
+            "SELECT service_date, trip_id, vehicle_ts, lat, lon FROM fixes "
+            "WHERE route_id = ? ORDER BY service_date, trip_id, vehicle_ts",
             [route_id],
         ).df()
         if df.empty:
@@ -114,7 +115,7 @@ def run(silver_glob: str, geometry_path: str, max_routes: int, spacing: float,
         pts = shapely.points(xs, ys)
         on_route = shapely.distance(line, pts) <= MAX_OFF_ROUTE_M
         df = df[on_route].assign(dist=shapely.line_locate_point(line, pts[on_route]))
-        for _trip_id, g in df.groupby("trip_id", sort=False):
+        for _key, g in trip_groups(df):
             ts = g["vehicle_ts"].to_numpy(dtype=np.float64)
             if ts.size < MIN_DENSE_FIXES or np.diff(ts).max() > MAX_DENSE_GAP_S:
                 continue

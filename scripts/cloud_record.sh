@@ -34,6 +34,7 @@ setup_python() {
   if command -v uv >/dev/null 2>&1; then
     uv sync -q && PY="uv run --no-sync python"
   else
+    # shellcheck disable=SC1091  # the activate script does not exist until the line before
     $PY -m venv .venv-cloud && . .venv-cloud/bin/activate && PY="python"
     pip -q install gtfs-realtime-bindings httpx python-dotenv pyarrow pandas duckdb
   fi
@@ -86,11 +87,7 @@ publish() {
   done < <(find "$BRONZE" -name positions.parquet | sort)
   if [ "$n" -gt 0 ]; then
     ( cd "$WT" && git add -A && git commit -qm "recordings: $n hour file(s) up to $(date -u +%FT%H:00Z)" )
-    local i; for i in 1 2 3 4; do
-      if ( cd "$WT" && git push -q origin "$REC_BRANCH" ); then log "pushed $n hour file(s)"; break; fi
-      log "push failed (try $i), retrying"; sleep $((i * 20))
-      ( cd "$WT" && git pull -q --rebase origin "$REC_BRANCH" ) || true
-    done
+    push_retry "$n hour file(s)"
   fi
   # free disk: raw snapshots of hours that are published and older than 2 hours
   local cutoff; cutoff=$(date -u -d '-2 hours' +%F/%H)
@@ -105,7 +102,7 @@ publish() {
 recorder_alive() { [ -f data/recorder.pid ] && kill -0 "$(cat data/recorder.pid)" 2>/dev/null; }
 
 start_recorder() {
-  nohup $PY -m ingest.recorder --raw-dir "$RAW" --log-file "$LOGS/recorder.log" \
+  nohup "$PY" -m ingest.recorder --raw-dir "$RAW" --log-file "$LOGS/recorder.log" \
     >>"$LOGS/recorder.stdout.log" 2>&1 &
   echo $! > data/recorder.pid
   log "recorder started pid $(cat data/recorder.pid)"
@@ -140,6 +137,19 @@ run() {
   log "done"
 }
 
+# Push the worktree's commit, rebasing onto whatever another writer put there first.
+# Returns non-zero if every attempt failed, so callers do not log a success that did not happen.
+push_retry() {
+  local what="$1" i
+  for i in 1 2 3 4; do
+    if ( cd "$WT" && git push -q origin "$REC_BRANCH" ); then log "pushed $what"; return 0; fi
+    log "push failed (try $i), retrying"; sleep $((i * 20))
+    ( cd "$WT" && git pull -q --rebase origin "$REC_BRANCH" ) || true
+  done
+  log "PUSH FAILED after 4 tries: $what is committed locally but not on $REC_BRANCH"
+  return 1
+}
+
 publish_all() {
   local n=0
   while IFS= read -r f; do
@@ -148,8 +158,12 @@ publish_all() {
     cmp -s "$f" "$WT/$part/$PART" || { cp "$f" "$WT/$part/$PART"; n=$((n+1)); }
   done < <(find "$BRONZE" -name positions.parquet | sort)
   if [ "$n" -gt 0 ]; then
-    ( cd "$WT" && git add -A && git commit -qm "recordings: final $n file(s)" && git push -q origin "$REC_BRANCH" )
-    log "final push: $n file(s)"
+    ( cd "$WT" && git add -A && git commit -qm "recordings: final $n file(s)" )
+    # The same retry as the hourly push, and for a better reason: this is the last partial hour,
+    # and if it does not land nothing will push it later. Another writer can be on this branch --
+    # the laptop's own compaction task also pushes here -- so a rejected push is expected, not
+    # exceptional, and a rebase is the whole fix.
+    push_retry "final $n file(s)"
   fi
 }
 

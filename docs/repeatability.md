@@ -9,19 +9,17 @@ of them measures nothing.
 
 ## 1. How much can be compared at all
 
-Of **1,888** (route, band) cells thick enough to use, **710** were seen on more than one day (37.6%).
+Of **1,895** (route, band) cells thick enough to use, **707** were seen on more than one day (37.3%).
 
 | time band | days seen | cells |
 |---|---|---|
-| Early (04-07) | 1 | 237 |
-| Early (04-07) | 2 | 2 |
-| Morning peak (07-11) | 1 | 351 |
-| Morning peak (07-11) | 2 | 2 |
+| Early (04-07) | 1 | 246 |
+| Morning peak (07-11) | 1 | 353 |
 | Midday (11-16) | 1 | 102 |
 | Evening peak (16-21) | 1 | 359 |
 | Evening peak (16-21) | 2 | 406 |
-| Night (21-04) | 1 | 129 |
-| Night (21-04) | 2 | 296 |
+| Night (21-04) | 1 | 128 |
+| Night (21-04) | 2 | 297 |
 | Night (21-04) | 3 | 4 |
 
 ## 2. How far a route moves between days
@@ -35,7 +33,7 @@ Range between a cell's best and worst day, as a share of its own mean wait:
 | p75 | 53% |
 | p90 | 75% |
 
-Median **33%**, over 710 repeated cells.
+Median **33%**, over 707 repeated cells.
 
 In plain terms: the typical route's wait moves by about 33% of itself between one day and the next. A route reported at 20 minutes might be 17–23 minutes on any given day.
 
@@ -72,7 +70,7 @@ mean the ranking is identical; 0 would mean yesterday's ranking tells you nothin
 
 | time band | day A | day B | routes | Spearman |
 |---|---|---|---|---|
-| Night (21-04) | 2026-12-14 | 2026-12-17 | 300 | **0.244** |
+| Night (21-04) | 2026-12-14 | 2026-12-17 | 301 | **0.247** |
 | Evening peak (16-21) | 2026-12-14 | 2026-12-17 | 406 | **0.492** |
 
 Strongest agreement between two days: **0.492**.

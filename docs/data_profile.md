@@ -2,21 +2,23 @@
 
 Findings from profiling the recorded feed.
 
-**Data behind this page:** **29 hours of feed** across three service days (the project's service
-date runs 04:00 to 04:00 IST), merged and deduped into the silver layer: **6,064,819 distinct GPS
-fixes**, 6,617 vehicles, 2,595 route ids, 100,167 trips, 0.281% rejected, each fix sent 1.64 times
+**Data behind this page:** **36.5 hours of feed** across three service days (the project's service
+date runs 04:00 to 04:00 IST), merged and deduped into the silver layer: **6,479,026 distinct GPS
+fixes**, 6,649 vehicles, 2,603 route ids, 112,351 trips, 0.285% rejected, each fix sent 1.63 times
 on average.
 
 | service date | hours recorded | window (IST) |
 |---|---|---|
-| 2026-12-14 | 13 | 14:54 → 02:28 |
-| 2026-12-16 | 4 | 00:22 → 03:59 |
-| 2026-12-17 | 12 | 04:00 → 22:16 |
+| 2026-12-14 | 11.6 | 14:54 → 02:28 |
+| 2026-12-16 | 3.6 | 00:22 → 03:59 |
+| 2026-12-17 | 21.0 | 04:00 → 01:01 |
+| 2026-12-18 | 0.3 | 11:15 → 11:33 |
 
 The recording is not continuous: it stops whenever the laptop sleeps. 2026-12-17 has gaps through
-the late morning and afternoon. All five time bands now have some data — the morning peak arrived
-on 2026-12-17 and had been entirely absent before — and the evening peak has been seen on two
-separate days, which is what makes [repeatability.md](repeatability.md) possible at all.
+the late morning and afternoon, and the machine slept from about 00:50 to 11:15 on 2026-12-18,
+costing roughly ten hours. All five time bands have data; the night has now been seen on three
+separate days and the evening peak on two, which is what makes
+[repeatability.md](repeatability.md) possible at all.
 
 Generated tables live in [data_profile_rt.md](data_profile_rt.md) (raw feed) and
 [data_profile_trips.md](data_profile_trips.md) (trips and routes); rerun them with
@@ -182,14 +184,21 @@ hundred after midnight.
   rows and is the first thing the silver layer does. Overall it is 1.64x. The rate is not constant:
   about 1.4x by day and 2.4x overnight, because a parked bus keeps retransmitting one fix for as
   long as it stands still.
-- **A trip belongs to exactly one vehicle.** Across 100,167 trips, the maximum vehicles per trip is 1.
+- **A trip belongs to exactly one vehicle within a service date — but trip ids repeat across
+  days.** Of 112,351 trip ids, exactly one carries two vehicles: `3415_22_47_398`, driven by
+  DL1PD8172 on 12-14 and DL1PE0260 on 12-17. The id decodes as route 3415 departing 22:47, so it
+  comes back every evening on whichever bus is rostered. Within one service date the maximum is
+  still 1. **Anything that groups by trip must group by `(service_date, trip_id)`**; `crossings.py`
+  and `validate_interpolation.py` grouped on the id alone until 2026-12-18, which spliced those two
+  evenings into one trajectory. Expect this to bite harder as days accumulate: with one collision
+  in 112,351 trips it was invisible, and it will not stay that way.
 - **Median trip span is 28 minutes**, p90 is 122 minutes. The longest is 683 minutes, which is not a
   real trip: some trip ids are never closed. Trips need a sanity cap before being used.
-- **Data quality is good, and holds as the record grows.** Of 6.06M fixes only **0.281%** are
-  rejected: 10,656 stale (fix older than 5 minutes), 2,925 GPS jumps (implied speed over
-  120 km/h), 2,544 outside the NCR box and 926 with a vehicle timestamp in the future. No zero
-  coordinates and no duplicate vehicles within a snapshot. The rate was 0.292% at 3.64M fixes, so
-  nothing degraded as 2.4M more arrived.
+- **Data quality is good, and holds as the record grows.** Of 6.48M fixes only **0.285%** are
+  rejected: 11,858 stale (fix older than 5 minutes), 3,076 GPS jumps (implied speed over
+  120 km/h), 2,550 outside the NCR box and 964 with a vehicle timestamp in the future. No zero
+  coordinates and no duplicate vehicles within a snapshot. The rate was 0.292% at 3.64M fixes and
+  0.281% at 6.06M, so nothing has degraded as the record has nearly doubled.
 - **Feed latency is low.** `feed_ts − vehicle_ts` is 13 s at p50 and 33 s at p90.
 - **Only cluster buses.** The portal says DTC buses are coming "soon", so coverage is partial. Vehicle
   registrations are overwhelmingly `DL1PD*` and `DL51*` series.

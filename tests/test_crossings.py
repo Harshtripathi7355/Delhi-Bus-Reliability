@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 from shapely import LineString
 
@@ -7,6 +8,7 @@ from analytics.crossings import (
     ambiguous_points,
     crossings_at,
     crossings_for_trip,
+    trip_groups,
 )
 
 
@@ -222,3 +224,42 @@ class TestAmbiguousAmongStops:
     def test_no_stops_is_handled(self):
         line = LineString([(0, 0), (10_000, 0)])
         assert ambiguous_among(line, np.empty(0)).size == 0
+
+
+class TestTripGroups:
+    """A trip id comes back every day, so a day has to be part of the key."""
+
+    @staticmethod
+    def fixes(rows) -> pd.DataFrame:
+        return pd.DataFrame(rows, columns=["service_date", "trip_id", "vehicle_ts"])
+
+    def test_one_id_on_two_days_is_two_trajectories(self):
+        df = self.fixes(
+            [
+                ("2026-12-14", "3415_22_47_398", 100.0),
+                ("2026-12-14", "3415_22_47_398", 130.0),
+                ("2026-12-17", "3415_22_47_398", 259_300.0),
+                ("2026-12-17", "3415_22_47_398", 259_330.0),
+            ]
+        )
+        groups = list(trip_groups(df))
+        assert len(groups) == 2
+        assert {k for k, _ in groups} == {
+            ("2026-12-14", "3415_22_47_398"),
+            ("2026-12-17", "3415_22_47_398"),
+        }
+        assert all(len(g) == 2 for _, g in groups)
+
+    def test_two_ids_on_one_day_stay_apart(self):
+        df = self.fixes(
+            [
+                ("2026-12-17", "a", 1.0),
+                ("2026-12-17", "b", 2.0),
+            ]
+        )
+        assert len(list(trip_groups(df))) == 2
+
+    def test_the_key_carries_the_day_first(self):
+        df = self.fixes([("2026-12-17", "a", 1.0)])
+        (key, _), = list(trip_groups(df))
+        assert key == ("2026-12-17", "a")

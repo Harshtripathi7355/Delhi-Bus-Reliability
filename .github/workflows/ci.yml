@@ -48,6 +48,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      # cloud_record.sh runs unattended in a cloud session for days, so a syntax error in it is
+      # discovered by nobody until the recording that was meant to happen did not. shellcheck is
+      # preinstalled on ubuntu-latest.
+      - name: Shell scripts parse and pass shellcheck
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+          shellcheck scripts/*.sh
+
       - name: Validate the compose stack
         run: |
           docker compose config -q
