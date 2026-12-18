@@ -1,6 +1,6 @@
 # Which bus route is this? The static feed's answer, and what the guess cost
 
-Written 2026-12-17, the morning the static GTFS feed arrived. Figures refreshed that evening against 29 hours of feed.
+Written 2026-12-17, the morning the static GTFS feed arrived. Figures refreshed 2026-12-18 against 36.5 hours of feed.
 
 ## The problem
 
@@ -30,8 +30,8 @@ DIMTS,4,102AUP,102AUP,Azadpur Terminal to Rohini Sec 22 Terminal
 ```
 
 So the identity was there all along, one join away. The number is the route, the suffix is the
-direction, and the realtime `route_id` joins straight to it — 97.77% of observed fixes are on a
-route the static feed names.
+direction, and the realtime `route_id` joins straight to it — 97.79% of observed fixes are on a
+route the static feed names, and 2,386 of the 2,600 observed route ids are named.
 
 ## The guess was wrong, and here is how wrong
 
@@ -90,7 +90,7 @@ Two consequences beyond correctness:
 
 - Reference points where a path passes close to itself fell from **6.54% to 2.03%**. Much of that
   flagging was the derived paths doubling back through two different routes, not real loops.
-- Observed positions sit a median **10.5 m** from the official path, with 1,866 of 2,383 observed
+- Observed positions sit a median **10.5 m** from the official path, with 1,861 of 2,388 observed
   routes fitting well. That is the first number in this project validated against something other
   than its own output.
 

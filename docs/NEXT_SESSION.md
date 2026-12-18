@@ -127,7 +127,8 @@ Everything left either needs the user or needs time.
    `stop_id`/`stop_name` to the crossings schema, and carry them through the marts and the app.
    Expect the aggregate numbers to barely move — real stops sit a median 492 m apart against the
    stand-in's 500 m (findings.md section 7) — so this buys named stops, not different answers.
-   A full crossings rebuild is about 8 minutes on 29 hours of feed.
+   A full crossings rebuild is about 2 minutes on 36.5 hours of feed, and the whole chain from raw
+   to dbt is about 12.
 4. **Do not** add on-time performance or excess wait time on a nearest-start-time match. Only 6.6%
    of observed trips start when the schedule says; the nearest scheduled start is a median 5 min
    away. The last section of [route_identity.md](route_identity.md) has the numbers.

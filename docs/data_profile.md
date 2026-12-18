@@ -30,7 +30,7 @@ of those numbers.
 ## 1. The feed carries no schedule. This is the finding that shapes the project.
 
 Every trip in the feed has `schedule_relationship = ADDED` — 100% of rows, with no exceptions
-across all 100,167 trips. In GTFS-Realtime, `ADDED` means "this trip is not in the static schedule".
+across all 112,351 trips. In GTFS-Realtime, `ADDED` means "this trip is not in the static schedule".
 
 The `start_time` field looks like a planned departure, but it is not. Comparing each trip's
 `start_time` with the moment the trip was first seen in the feed:
