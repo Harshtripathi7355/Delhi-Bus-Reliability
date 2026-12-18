@@ -13,8 +13,13 @@ from pathlib import Path
 
 import duckdb
 
+from analytics.silver import NCR
+
 # Generous Delhi NCR box: anything outside is a bad fix, not a bus.
-NCR_BBOX = {"lat_min": 28.0, "lat_max": 29.5, "lon_min": 76.5, "lon_max": 78.0}
+# The same box the cleaning rules use, imported rather than restated: this file profiles how many
+# fixes fall outside it, and the two drifting apart would make the profile describe a geofence the
+# pipeline does not apply. They had drifted -- this copy still read 29.5 after silver moved to 30.0.
+NCR_BBOX = NCR
 
 
 def q(con, sql: str):

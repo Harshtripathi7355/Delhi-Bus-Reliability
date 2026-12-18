@@ -211,9 +211,10 @@ hundred after midnight.
 3. **Filter to moving vehicles** before counting service.
 4. Ship **observed** metrics (headway, AWT, bunching). Do not add EWT, OTP or ghost trips: the
    static schedule does not join well enough to support them — section 1.
-5. Stops are not in the realtime feed. The static feed's 6,862 stops are loaded (`stg_stops`) but
-   not yet used for arrivals; reference points every 500 m along the official path still stand in
-   for them.
+5. Stops are not in the realtime feed, so they come from the static feed: all 6,862 are placed on
+   the official paths by `analytics/route_stops.py` and arrivals are timed past them. The 500 m
+   reference points that stood in for them remain only as a fallback, for the handful of routes
+   whose scheduled stop order disagrees with their own shape.
 6. **Route paths come from the static feed's `shapes.txt`**, not from observed trajectories. The
    derived geometry is kept for the routes the static feed does not name, and as the only
    independent check on the official shapes.

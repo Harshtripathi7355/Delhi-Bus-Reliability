@@ -20,8 +20,17 @@ import duckdb
 
 log = logging.getLogger("silver")
 
-# Generous Delhi NCR box. Anything outside is a bad fix, not a bus.
-NCR = {"lat_min": 28.0, "lat_max": 29.5, "lon_min": 76.5, "lon_max": 78.0}
+# The box a fix has to fall in to be a bus rather than bad GPS. Its bounds are not a guess about
+# where Delhi is: they are the extent of the operator's own 6,862 stops (lat 28.192 to 29.691, lon
+# 76.601 to 77.431) with roughly 30 km of margin on each side.
+#
+# lat_max was 29.5 until 2026-12-18, which cut below the operator's northernmost stop. Two real
+# routes run to Karnal Old Bus Stand at 29.691 -- MAHARANA PRATAP ISBT to Karnal and back, ids 3905
+# and 3906 -- so a third of their fixes were being thrown out as bad GPS while sitting a median
+# 12.6 m from their own official shape. The visible cost was that 4 of each route's 13 stops never
+# received a crossing and so never appeared in the report card. The dbt accepted_range on stop_lat
+# had already been widened to 27.5-30.0 for those same stops; this makes the geofence agree with it.
+NCR = {"lat_min": 28.0, "lat_max": 30.0, "lon_min": 76.5, "lon_max": 78.0}
 STALE_S = 300  # feed_ts - vehicle_ts above this: the fix is old news
 JUMP_KMPH = 120.0  # implied speed between consecutive fixes above this: GPS jump
 SERVICE_DAY_CUTOFF_H = 4  # a fix before 04:00 IST belongs to the previous service day

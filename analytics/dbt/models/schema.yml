@@ -73,15 +73,20 @@ models:
         tests: [not_null]
 
   - name: stg_stops
-    description: The static feed's 6,862 stops. Not yet used for arrivals.
+    description: >
+      The static feed's 6,862 stops. These are where arrivals are measured: `route_stops` places
+      them on each route's official path and `crossings` times the buses past them.
     columns:
       - name: stop_id
         tests: [not_null, unique]
       - name: stop_lat
         description: >
-          The range reaches to 30.0, not Delhi's 29.5: six stops are in Haryana, at Gharaunda,
-          Madhuban and Karnal old bus stand, about 120 km north. They are real -- the feed
-          carries an interstate working -- and were found by this test being too tight.
+          The range reaches to 30.0 because six stops are in Haryana, at Gharaunda, Madhuban and
+          Karnal old bus stand, about 120 km north of Delhi. They are real -- the feed carries an
+          interstate working -- and were found by this test being too tight. The cleaning geofence
+          in `analytics/silver.py` was left at 29.5 for another day afterwards, which threw away a
+          third of those routes' fixes as bad GPS; it now reaches 30.0 too, and
+          `tests/test_geofence.py` holds the two together.
         tests:
           - dbt_utils.accepted_range:
               arguments: {min_value: 27.5, max_value: 30.0}
