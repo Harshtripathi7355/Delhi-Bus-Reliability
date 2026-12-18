@@ -1,6 +1,30 @@
 # Resume here
 
-Working notes for whoever picks this up next. Updated 2026-12-18, ~12:00 IST.
+Working notes for whoever picks this up next. Updated 2026-12-18, ~12:40 IST.
+
+## Stopped mid-load-test, on purpose
+
+The user asked to stop and hold. Nothing is half-written: the repo is clean, everything is pushed,
+CI is green on HEAD, and the recorder is still polling normally.
+
+Two things changed on the machine and one job was cut short:
+
+- **Laptop sleep and hibernate are now off**, on mains and on battery (`powercfg /change
+  standby-timeout-ac 0` and the three siblings). The display still blanks after 15 minutes, which
+  does not stop the recorder. This is what cost about ten hours on the night of 17-18 December.
+- **The load test was started and stopped partway.** `python -m ingest.replay --date 2026-12-18
+  --speed 50` ran for a few minutes and was killed, so it never printed its throughput line.
+  `vehicle_positions.raw` went from 5,652 records to 255,888, which is the one measurement it did
+  leave: about 250,000 records accepted without a failure. **There is no rec/s figure yet** -- do
+  not quote one. To finish the job, rerun it to completion and then `--speed 0` over a busy window
+  for the ceiling; peak snapshots carry about 5,400 records each, night ones about 540, so a load
+  test on night hours measures almost nothing.
+- **Chaos tests have not been run at all** (restart Redpanda mid-stream, kill the Spark job, stop
+  Postgres under the live sink). The user approved them; they simply were not reached.
+
+The topic holding 255,888 replayed records is harmless -- retention is 3 days, the Spark job is not
+running against it, and nothing downstream reads it. Clear it with
+`rpk topic delete vehicle_positions.raw` and let compose recreate it if a clean baseline is wanted.
 
 ## Where this stands
 
