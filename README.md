@@ -94,10 +94,11 @@ finally be checked:
   derived paths doubling back through two merged routes, not real loops. The app's route map greys
   them, so a reader can see where the numbers stop.
 - **The interpolation was held to account by dropping fixes.** Recomputing crossing times from
-  every second fix and comparing with the full-density answer gives a **median error of 2.3 s**, with
-  **96.4% within 30 s**, over 41,500 crossings. The flag above accounts for **68% of the error tail**:
-  on the crossings the pipeline keeps, mean error falls from 9.4 s to 5.9 s and the share off by over
-  a minute from 1.49% to 0.53% ([docs/validation.md](docs/validation.md)).
+  every second fix and comparing with the full-density answer gives a **median error of 1.8 s**, with
+  **98.8% within 30 s**, over 59,992 crossings. Against a median headway of about 14 minutes that is
+  noise ([docs/validation.md](docs/validation.md)). Measuring at real stops rather than at 500 m
+  points also shrank what the ambiguity flag is worth: it used to account for 68% of the error tail
+  and now accounts for **9.2%**, because a real stop is rarely placed where a route doubles back.
 - **Waits are measured at the real stops.** The static feed's 6,862 stops are placed on these same
   paths (`analytics/route_stops.py`): a stop sits a median 5 m from its route's line, and the
   scheduled stop order agrees with the geometry on 99.5% of routes. The ten routes where it does
