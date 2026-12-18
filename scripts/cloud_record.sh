@@ -20,8 +20,14 @@ export POLL_INTERVAL_S="${POLL_INTERVAL_S:-15}"
 FEED_URL="${DTS_VEHICLE_POSITIONS_URL:-https://dts-backend.transportstack.in/api/dataset/otd/get-file?agency=delhi-buses&category=realtime_gtfs&filename=VehiclePositions.pb}"
 RAW="data/raw"; BRONZE="data/bronze"; LOGS="data/logs"; WT="$ROOT/../recordings-wt"
 PY="python3"
-# One id per box/run: each run writes its own file per hour (part-<RUN_ID>.parquet), so a
-# new cloud session can never overwrite hours that an earlier session already published.
+# One id per BOX, not per run -- the name is historical. It is written once and reused, so a
+# recorder restarted inside the same container keeps the first run's id and its files imply a
+# continuity that isn't there. That is deliberate and must stay: `run` and `publish` are separate
+# subcommands and both derive PART from it, so regenerating it per invocation would make a
+# standalone `publish` write a second file for an hour the recorder is already writing.
+# What it does buy is the thing that matters: a *different* box (a fresh cloud session, the
+# laptop) gets a different id, so it can never overwrite hours another one published.
+# To tell real runs apart, use the `recorder started` lines in data/logs/cloud_record.log.
 mkdir -p data
 [ -f data/run_id ] || date -u +%Y%m%dT%H%M%SZ > data/run_id
 RUN_ID="$(cat data/run_id)"
@@ -65,7 +71,7 @@ setup_worktree() {
     git worktree add -q --detach "$WT"
     ( cd "$WT" && git checkout -q --orphan "$REC_BRANCH" && git rm -rqf . && \
       printf '%s\n' "# Delhi GTFS-RT recordings" "" \
-        "Bronze Parquet per UTC hour: \`date=YYYY-MM-DD/hour=HH/part-<run_id>.parquet\` (one file per recorder run;" "read with a glob such as \`date=*/hour=*/*.parquet\` and dedupe on (vehicle_id, vehicle_ts))." \
+        "Bronze Parquet per UTC hour: \`date=YYYY-MM-DD/hour=HH/part-<run_id>.parquet\` (one file per recording box, reused across restarts;" "read with a glob such as \`date=*/hour=*/*.parquet\` and dedupe on (vehicle_id, vehicle_ts))." \
         "Rows = one vehicle position per feed snapshot (schema: ingest/to_parquet.py on main)." \
         "Recorded by scripts/cloud_record.sh. Hours can be partial if the recorder restarted." \
         > README.md && git add README.md && git commit -qm "recordings: init branch" && \

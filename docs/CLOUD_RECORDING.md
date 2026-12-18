@@ -14,10 +14,33 @@ Because data is pushed every hour, a session that dies loses at most about the l
 
 1. **Connect the repo.** Open claude.ai/code and connect GitHub. Give the Claude GitHub app access to `Harshtripathi7355/Delhi-Bus-Reliability`.
 2. **Create a cloud environment** (environment settings in claude.ai/code):
-   - **Network access:** the feed host must be reachable. Choose a custom allowlist and add `dts-backend.transportstack.in`, or choose full access. The default "trusted" list does **not** include this host, and the preflight check will fail without it.
-   - **Environment variable:** `DTS_API_KEY=<your key from the Delhi Transport Stack email>`.
-     **Never put the key in the repo, in this file or in the prompt. The repo is public.**
+   - **The API key: save it as a network secret, not an environment variable.** In the
+     environment's settings, add a network secret for host `dts-backend.transportstack.in`
+     with header name `x-api-key` and your key from the Delhi Transport Stack email as the
+     value. The agent proxy then injects that header on every request the session makes, in
+     every container, so each fresh session is set up with nothing to paste.
+     **Never put the key in the repo, in this file, in the prompt, or in an environment
+     variable. The repo is public**, and an env var is stored in plain text and shown on the
+     session's approval card.
+   - **Network access:** saving the secret also allows the host, so there is nothing more to
+     do here. If you supply the key some other way instead, the feed host must be reachable:
+     choose a custom allowlist and add `dts-backend.transportstack.in`, or choose full access.
+     The default "trusted" list does **not** include this host, and the preflight check will
+     fail without it.
 3. **Start a session** on this repo, branch `main`, in that environment. Paste the prompt from Part 2.
+
+### Why a network secret, and what the proxy does with it
+
+The proxy **replaces** any `x-api-key` the client sends with the saved one; it does not append
+a second copy. That distinction matters, because the backend rejects a duplicated `x-api-key`
+outright -- sending the *same valid key* twice returns `401` and a 27-byte body, where one copy
+returns `200` and a few hundred KB. So a recorder that sends its own header keeps working
+unchanged once the secret is saved. This was measured against the live endpoint on 2026-12-18,
+both the backend's 401 and the proxy's replace, rather than taken from the documentation.
+
+One consequence for `scripts/cloud_record.sh`: its preflight asserts that `DTS_API_KEY` is
+non-empty, so a session relying on the proxy still needs the variable set. Use a placeholder
+such as `proxy-injected` in `.env`. The real key never enters the container's filesystem.
 
 ## Part 2: Prompt to paste into the cloud session
 
@@ -37,7 +60,10 @@ work is to start it, keep it alive, and report. Do not refactor or "improve" the
 
 ### Rules
 - **Do not modify, commit to, or push `main`.** Push only through the script, which pushes only to the recordings branch.
-- **Never print, echo, log or commit `DTS_API_KEY`.** It is in the environment already. If it is missing, stop and tell the user to add it to the environment settings (Part 1, step 2).
+- **Never print, echo, log or commit `DTS_API_KEY`.** Normally you never hold the real key at
+  all: it is saved as a network secret and the proxy injects it, so a placeholder in `.env` is
+  enough (Part 1, step 2). If neither the secret nor a key is present, stop and tell the user to
+  save the secret in the environment settings. Do not ask them to paste the key to you.
 - Do not delete anything on the `recordings` branch, and do not force-push.
 - **You may not be the only writer on `recordings`.** The laptop's own hourly compaction task
   pushes there too, so a rejected push is normal rather than a fault. The script handles it:
@@ -54,7 +80,7 @@ It should print three `OK:` lines: feed reachable, git remote reachable, and fre
 
 | Output | Meaning | What to do |
 |---|---|---|
-| `FAIL: DTS_API_KEY is not set` | The env var is missing | Stop. Ask the user to add it to the cloud environment and start a new session. |
+| `FAIL: DTS_API_KEY is not set` | The variable is empty. If the network secret is saved, the real key comes from the proxy and this check just needs *something* set | Put a placeholder in `.env`: `DTS_API_KEY=proxy-injected`. If the preflight then fails with `401`, the secret is not saved -- stop and ask the user to save it. |
 | `FAIL: cannot reach the feed host` / timeout / 403 from a proxy | Network allowlist blocks the host | Stop. Ask the user to allow `dts-backend.transportstack.in` (Part 1, step 2). |
 | `FAIL: HTTP 401` | The key is wrong or expired | Stop and tell the user. Do not retry in a loop. |
 | `FAIL: HTTP 5xx` | The portal is down | Wait 5 min and retry up to 3 times. Then start anyway: the recorder backs off and retries on its own. |
