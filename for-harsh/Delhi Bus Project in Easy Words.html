@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Delhi Bus Project, in Easy Words</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  html { font-size: 11pt; }
+  body { font-family: Georgia, "Times New Roman", serif; color: #1a1a1a; line-height: 1.55; margin: 0; }
+  h1, h2, h3, h4 { font-family: "Segoe UI", Arial, sans-serif; color: #0f3b5c; line-height: 1.25; }
+  h1 { font-size: 2.0rem; margin: 0 0 .2em; }
+  h2 { font-size: 1.45rem; margin: 1.8em 0 .5em; padding-bottom: .22em; border-bottom: 2.5px solid #0f3b5c; page-break-after: avoid; }
+  h3 { font-size: 1.12rem; margin: 1.3em 0 .35em; color: #14506f; page-break-after: avoid; }
+  h4 { font-size: 1.0rem; margin: 1em 0 .3em; color: #333; page-break-after: avoid; }
+  p { margin: .55em 0; text-align: justify; }
+  ul, ol { margin: .5em 0 .7em 0; padding-left: 1.3em; }
+  li { margin: .28em 0; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: .88em; background: #f2f4f7; padding: .08em .3em; border-radius: 3px; }
+  table { border-collapse: collapse; width: 100%; margin: .8em 0; font-size: .92rem; page-break-inside: avoid; }
+  th, td { border: 1px solid #c8d2dc; padding: .42em .55em; text-align: left; vertical-align: top; }
+  th { background: #e8eef4; font-family: "Segoe UI", Arial, sans-serif; font-size: .88rem; }
+  tbody tr:nth-child(even) { background: #f7f9fb; }
+  .cover { height: 247mm; display: flex; flex-direction: column; justify-content: center; text-align: center; page-break-after: always; }
+  .cover .sub { font-size: 1.15rem; color: #44607a; margin-top: .4em; }
+  .cover .rule { width: 90px; height: 4px; background: #0f3b5c; margin: 1.6em auto; }
+  .cover .meta { margin-top: 2.5em; font-size: .95rem; color: #555; line-height: 1.9; }
+  .box { border: 1px solid #c8d2dc; border-left: 5px solid #0f3b5c; background: #f7f9fb; padding: .7em .95em; margin: 1em 0; page-break-inside: avoid; }
+  .box h4 { margin-top: 0; }
+  .key { border-left-color: #0a7d55; background: #f2faf6; }
+  .warn { border-left-color: #b4610a; background: #fdf6ee; }
+  .fig { margin: 1.2em 0; text-align: center; page-break-inside: avoid; }
+  .fig svg { max-width: 100%; height: auto; }
+  .cap { font-size: .86rem; color: #555; margin-top: .45em; font-style: italic; text-align: center; }
+  .page-break { page-break-before: always; }
+  .toc a { text-decoration: none; color: #14506f; }
+  .toc li { margin: .32em 0; }
+  .lead { font-size: 1.05rem; color: #333; }
+  .tag { display: inline-block; background: #0f3b5c; color: #fff; font-family: "Segoe UI", Arial, sans-serif;
+         font-size: .72rem; padding: .12em .5em; border-radius: 3px; vertical-align: middle; }
+  .num { font-variant-numeric: tabular-nums; }
+  dt { font-weight: bold; font-family: "Segoe UI", Arial, sans-serif; font-size: .95rem; margin-top: .6em; color: #14506f; }
+  dd { margin: .15em 0 .15em 1.2em; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>The Delhi Bus Project</h1>
+  <div class="sub">in Easy Words</div>
+  <div class="rule"></div>
+  <p style="max-width: 125mm; margin: 0 auto; text-align: center; font-size: 1.05rem;">
+    How we measured the <strong>real</strong> wait for a Delhi bus &mdash;
+    by listening to 57 million GPS pings, for a week,
+    and turning them into one honest number per route.
+  </p>
+  <div class="meta">
+    A complete walkthrough for someone who has never seen the project<br>
+    Written so that after reading it, you can explain it to somebody else<br>
+    <br>
+    Project: <strong>dilli-bus-pulse</strong> &middot; Delhi Bus Reliability Tracker<br>
+    Document generated 25 December 2026
+  </div>
+</div>
+
+<h2 id="toc">What is in this document</h2>
+<ol class="toc">
+  <li><a href="#p1">The problem &mdash; why "a bus every 15 minutes" is not the whole truth</a></li>
+  <li><a href="#p2">The one idea you must understand (average wait)</a></li>
+  <li><a href="#p3">What we actually built</a></li>
+  <li><a href="#p4">Where the data comes from</a></li>
+  <li><a href="#p5">The pipeline, step by step</a></li>
+  <li><a href="#p6">The hard part: the feed never says "a bus arrived"</a></li>
+  <li><a href="#p7">Every tool used, and what it did here</a></li>
+  <li><a href="#p8">The problems we hit, and how we fixed them</a></li>
+  <li><a href="#p9">What the data says (the results)</a></li>
+  <li><a href="#p10">What we did <em>not</em> do, and why</a></li>
+  <li><a href="#p11">Glossary</a></li>
+  <li><a href="#p12">If you remember only five things</a></li>
+</ol>
+
+<div class="box key">
+<h4>The whole project in six lines</h4>
+<p style="margin-bottom:0">
+Delhi's cluster buses broadcast their GPS position every 30 seconds, publicly. Nobody turns that
+into the one thing a passenger cares about: <strong>how long will I actually stand at the stop?</strong>
+This project records that live feed continuously, works out the moment each bus passed each stop,
+measures the gaps between buses, and converts those gaps into the average wait a passenger really
+experiences. The answer, over 156 hours and 7 million measured gaps: people wait
+<strong>1.86&times; longer</strong> than they would if the very same buses were spaced evenly.
+No extra buses needed &mdash; the buses are already there, just not spread out.
+</p>
+</div>
+
+<h2 id="p1">1. The problem &mdash; why "a bus every 15 minutes" is not the whole truth</h2>
+
+<p class="lead">Imagine a route that runs 4 buses an hour. The timetable says: a bus every 15 minutes.
+That sounds like you will never wait more than 15 minutes, and on average about 7 or 8.</p>
+
+<p>Now look at what actually happens on the road. Buses leave the terminal roughly on time, but
+traffic is not the same for all of them. One bus gets stuck at a signal. The bus behind it catches
+up. Now two buses are travelling together, almost nose to tail.</p>
+
+<p>And here is the cruel part, the thing that makes it get <em>worse</em> instead of better:</p>
+
+<ul>
+  <li>The <strong>front</strong> bus is late, so more passengers have piled up at every stop. It has
+      to stop longer at each one to let them all board. So it falls even further behind.</li>
+  <li>The <strong>back</strong> bus finds the stops already emptied by the bus in front. It has
+      almost nobody to pick up. So it moves faster and catches up even more.</li>
+</ul>
+
+<p>This feeds on itself. Transport engineers call it <strong>bunching</strong>. Two buses arrive
+together, and then nothing comes for half an hour. The timetable was obeyed on paper &mdash; four
+buses did run in that hour &mdash; but the passenger's experience is ruined.</p>
+
+<div class="fig">
+<svg viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+    <path d="M0,0 L7,3 L0,6 z" fill="#333"/></marker></defs>
+
+  <text x="10" y="22" font-family="Arial" font-size="14" font-weight="bold" fill="#0a7d55">What the timetable promises: 4 buses an hour, evenly</text>
+  <line x1="40" y1="60" x2="660" y2="60" stroke="#333" stroke-width="2" marker-end="url(#ar)"/>
+  <g fill="#0a7d55">
+    <rect x="55" y="46" width="26" height="15" rx="3"/><rect x="205" y="46" width="26" height="15" rx="3"/>
+    <rect x="355" y="46" width="26" height="15" rx="3"/><rect x="505" y="46" width="26" height="15" rx="3"/>
+  </g>
+  <g font-family="Arial" font-size="11" fill="#333" text-anchor="middle">
+    <text x="143" y="80">15 min</text><text x="293" y="80">15 min</text><text x="443" y="80">15 min</text>
+  </g>
+  <text x="40" y="100" font-family="Arial" font-size="11.5" fill="#0a7d55">Longest anyone waits: 15 min. Average wait: about 7.5 min.</text>
+
+  <text x="10" y="150" font-family="Arial" font-size="14" font-weight="bold" fill="#b4610a">What actually happens: the same 4 buses, bunched</text>
+  <line x1="40" y1="188" x2="660" y2="188" stroke="#333" stroke-width="2" marker-end="url(#ar)"/>
+  <g fill="#b4610a">
+    <rect x="55" y="174" width="26" height="15" rx="3"/><rect x="88" y="174" width="26" height="15" rx="3"/>
+    <rect x="470" y="174" width="26" height="15" rx="3"/><rect x="503" y="174" width="26" height="15" rx="3"/>
+  </g>
+  <g font-family="Arial" font-size="11" fill="#333" text-anchor="middle">
+    <text x="84" y="208">3 min</text><text x="292" y="208">36 min</text><text x="499" y="208">3 min</text>
+  </g>
+  <text x="40" y="232" font-family="Arial" font-size="11.5" fill="#b4610a">Same number of buses. But most passengers now face the 36-minute hole.</text>
+</svg>
+<div class="cap">Figure 1 &mdash; Four buses an hour, twice. The timetable cannot tell these two apart. The passenger can.</div>
+</div>
+
+<h3>So what is actually missing?</h3>
+
+<p>Nobody publishes the second picture. The operator publishes a timetable. The live app shows you
+where buses are <em>right now</em>. Neither tells you the thing you want to know before you leave
+home: <strong>on this route, at this time of day, how long do people typically end up waiting, and
+can I trust that number?</strong></p>
+
+<p>That gap is what this project fills.</p>
+
+<h2 id="p2">2. The one idea you must understand: average wait is worse than half the gap</h2>
+
+<p>This is the single most important concept in the project. If you understand this page, you
+understand the rest.</p>
+
+<p>Most people assume: if buses come every 15 minutes, the average wait is 7.5 minutes &mdash; half
+the gap. That is true <em>only if every gap is exactly 15 minutes</em>. The moment gaps become
+uneven, the average wait becomes worse, and here is the reason:</p>
+
+<div class="box">
+<h4>Why long gaps count more than short gaps</h4>
+<p>Passengers do not arrive at the stop in neat batches. They trickle in all day long. So the number
+of people affected by a gap is <strong>proportional to how long that gap is</strong>.</p>
+<p style="margin-bottom:0">A 3-minute gap catches very few people. A 36-minute gap catches twelve
+times as many. When you average the experience <em>across people</em> rather than across gaps, the
+long gaps dominate completely.</p>
+</div>
+
+<h4>Let us do the actual arithmetic</h4>
+
+<p>Take our bunched route from Figure 1. In one hour the gaps were: 3 min, 36 min, 3 min (and the
+rest of the hour). Pretend for simplicity the hour has just those three gaps, totalling 42 minutes.</p>
+
+<p><strong>The naive answer:</strong> average gap is (3 + 36 + 3) &divide; 3 = 14 minutes, so average
+wait should be 7 minutes.</p>
+
+<p><strong>The honest answer:</strong> weight each gap by how many people it catches.</p>
+
+<table>
+<thead><tr><th>Gap</th><th>Share of all passengers who arrive during it</th><th>Their average wait</th></tr></thead>
+<tbody>
+<tr><td>3 min</td><td>3 &divide; 42 = 7%</td><td>1.5 min</td></tr>
+<tr><td>36 min</td><td>36 &divide; 42 = 86%</td><td>18 min</td></tr>
+<tr><td>3 min</td><td>3 &divide; 42 = 7%</td><td>1.5 min</td></tr>
+</tbody>
+</table>
+
+<p>Average wait = (7% &times; 1.5) + (86% &times; 18) + (7% &times; 1.5) = <strong>15.7 minutes</strong>.</p>
+
+<p>Not 7 minutes. <strong>More than double.</strong> Same buses, same hour, same timetable. The
+difference is entirely the unevenness.</p>
+
+<div class="fig">
+<svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="18" font-family="Arial" font-size="13" font-weight="bold" fill="#0f3b5c">Where the passengers actually are</text>
+  <rect x="40" y="40" width="44" height="34" fill="#cfe3d6" stroke="#0a7d55"/>
+  <rect x="84" y="40" width="528" height="34" fill="#f3d9bd" stroke="#b4610a"/>
+  <rect x="612" y="40" width="44" height="34" fill="#cfe3d6" stroke="#0a7d55"/>
+  <text x="62" y="62" font-family="Arial" font-size="10" text-anchor="middle">7%</text>
+  <text x="348" y="62" font-family="Arial" font-size="13" text-anchor="middle" font-weight="bold">86% of passengers arrive during the one long gap</text>
+  <text x="634" y="62" font-family="Arial" font-size="10" text-anchor="middle">7%</text>
+  <text x="62" y="90" font-family="Arial" font-size="10" text-anchor="middle">3 min</text>
+  <text x="348" y="90" font-family="Arial" font-size="10" text-anchor="middle">36 min</text>
+  <text x="634" y="90" font-family="Arial" font-size="10" text-anchor="middle">3 min</text>
+
+  <text x="10" y="130" font-family="Arial" font-size="13" font-weight="bold" fill="#0f3b5c">The two answers</text>
+  <rect x="40" y="145" width="110" height="24" fill="#8fb8d4"/>
+  <text x="158" y="162" font-family="Arial" font-size="11.5" fill="#333">7.0 min &mdash; "half the average gap" (wrong)</text>
+  <rect x="40" y="175" width="247" height="24" fill="#b4610a"/>
+  <text x="295" y="192" font-family="Arial" font-size="11.5" fill="#333" font-weight="bold">15.7 min &mdash; what people really wait</text>
+</svg>
+<div class="cap">Figure 2 &mdash; The long gap is where almost everybody is standing. That is why it dominates the average.</div>
+</div>
+
+<h3>The number we report: "unevenness"</h3>
+
+<p>We needed one number that says "how much worse is this route than it could be, with exactly the
+buses it already has". So we compare the real average wait against the ideal one:</p>
+
+<div class="box key">
+<p style="text-align:center; font-size:1.15rem; margin:.3em 0;">
+<strong>unevenness = 2 &times; (average wait) &divide; (typical gap)</strong>
+</p>
+<p style="margin-bottom:0">If a route is perfectly even, its average wait is exactly half the gap, so
+this works out to <strong>1.00</strong>. Anything above 1.00 is pure unevenness. Our bunched example
+scores 2 &times; 15.7 &divide; 14 = <strong>2.24</strong>.</p>
+</div>
+
+<p>Why this formula matters so much: <strong>it makes the timetable irrelevant.</strong> A route
+running one bus an hour and a route running twenty both score 1.00 if they are evenly spaced. So we
+are never accidentally measuring "this route is infrequent" and calling it "this route is badly
+run". We are only measuring the thing the operator could fix without buying a single new bus.</p>
+
+<div class="box warn">
+<h4>Read this before believing any number later in the document</h4>
+<p style="margin-bottom:0">Everything we report is measured against each route's <em>own</em> observed
+behaviour, not against the official schedule. So we can tell you "this route is run unevenly". We
+<strong>cannot</strong> tell you "this route is late", because we deliberately never compare against
+the timetable. Section 10 explains why.</p>
+</div>
+
+<h2 id="p3">3. What we actually built</h2>
+
+<p>In one sentence: <strong>a machine that listens to Delhi's buses day and night, remembers
+everything, and answers one question honestly.</strong></p>
+
+<p>It has four parts, and they are easier to understand as a chain than as a diagram:</p>
+
+<ol>
+  <li><strong>A recorder.</strong> A small program that asks the government server "where is every
+      bus right now?" every 30 seconds, and saves the answer to disk. It never stops. Over this
+      project it collected <strong>156 hours</strong> of continuous recording.</li>
+  <li><strong>A cleaner.</strong> The raw data is messy &mdash; duplicate readings, GPS glitches,
+      buses apparently teleporting across the city. This throws out what is clearly wrong and keeps
+      a careful record of <em>why</em> each thing was thrown out.</li>
+  <li><strong>A measurer.</strong> The hard part. The feed only says "bus 7351 is at this latitude
+      and longitude". It never says "a bus arrived at Nehru Place". We have to work that out
+      ourselves. Section 6 explains how.</li>
+  <li><strong>A scorer.</strong> Turns millions of individual bus-passed-stop events into gaps,
+      gaps into waits, and waits into one report card per route, per time of day, per day.</li>
+</ol>
+
+<div class="box">
+<h4>How big did this get?</h4>
+<table style="margin-bottom:0">
+<tbody>
+<tr><td>Recording captured</td><td class="num"><strong>156 hours</strong> over 11 days (4 of them complete, midnight to midnight)</td></tr>
+<tr><td>GPS positions collected</td><td class="num"><strong>57,716,876</strong> individual readings</td></tr>
+<tr><td>Distinct buses seen</td><td class="num">6,733</td></tr>
+<tr><td>Bus-passed-a-stop events worked out</td><td class="num">about <strong>9.3 million</strong></td></tr>
+<tr><td>Gaps between buses measured</td><td class="num"><strong>7,013,253</strong></td></tr>
+<tr><td>Routes scored</td><td class="num">1,259 route directions (748 bus numbers)</td></tr>
+<tr><td>Stops with enough traffic to score</td><td class="num">5,514</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="p4">4. Where the data comes from</h2>
+
+<p>Everything comes from Delhi's open transport data service. There are <strong>two completely
+different feeds</strong>, and the project needs both. Understanding why is important.</p>
+
+<h3>Feed A: the live feed (where buses are, right now)</h3>
+
+<p>This is a file on a government server that gets rewritten every few seconds. You download it with
+a secret key in the request header, and you get back a compact binary blob about 300 KB in size.</p>
+
+<p>It is in a format called <strong>GTFS-Realtime</strong>, which is the worldwide standard for live
+transit data. "Binary" means it is not human-readable text &mdash; it is squeezed down by a
+technology called Protocol Buffers (protobuf) so it transfers fast. You need a library to unpack it.</p>
+
+<p>What is inside, for each bus:</p>
+
+<table>
+<thead><tr><th>Field</th><th>Meaning</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><code>vehicle_id</code></td><td>Which physical bus</td><td>DL1PD8172</td></tr>
+<tr><td><code>trip_id</code></td><td>Which scheduled journey it is running</td><td>3415_22_47_398</td></tr>
+<tr><td><code>route_id</code></td><td>Which route</td><td>2455</td></tr>
+<tr><td><code>latitude</code>, <code>longitude</code></td><td>Where it is</td><td>28.6834, 77.1474</td></tr>
+<tr><td><code>timestamp</code></td><td>When that position was true</td><td>1797612436</td></tr>
+</tbody>
+</table>
+
+<div class="box warn">
+<h4>Notice what is NOT in that list</h4>
+<p style="margin-bottom:0">There is no "next stop". No "arrived at". No "running 6 minutes late".
+Delhi's feed carries <strong>positions only</strong>. The entire difficulty of this project comes
+from that one absence. Everything in section 6 exists to work around it.</p>
+</div>
+
+<h3>Feed B: the static feed (what the routes and stops actually are)</h3>
+
+<p>This is a zip file that changes maybe once a month. It is the "map" of the system, and without it
+the live feed is just numbers. It contains plain text tables:</p>
+
+<dl>
+  <dt>routes.txt</dt><dd>Every route and its real printed name &mdash; <code>764DOWN</code>, <code>433BUP</code>. This is how we can say "route 764" instead of "route 2455".</dd>
+  <dt>stops.txt</dt><dd>Every bus stop: its name and exact location. About 6,862 of them.</dd>
+  <dt>trips.txt</dt><dd>Every scheduled journey, and which route and which physical path it belongs to.</dd>
+  <dt>stop_times.txt</dt><dd>Which stops each journey calls at, in order.</dd>
+  <dt>shapes.txt</dt><dd>The actual <strong>line on the map</strong> each route follows &mdash; a chain of coordinates tracing the road. This turns out to be essential.</dd>
+</dl>
+
+<div class="fig">
+<svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="a2" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+    <path d="M0,0 L8,3 L0,6 z" fill="#14506f"/></marker></defs>
+  <rect x="20" y="25" width="190" height="78" rx="6" fill="#fdf6ee" stroke="#b4610a" stroke-width="1.5"/>
+  <text x="115" y="48" font-family="Arial" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#b4610a">LIVE FEED</text>
+  <text x="115" y="67" font-family="Arial" font-size="10.5" text-anchor="middle">GTFS-Realtime, binary</text>
+  <text x="115" y="83" font-family="Arial" font-size="10.5" text-anchor="middle">"bus X is at 28.68, 77.14"</text>
+  <text x="115" y="97" font-family="Arial" font-size="10" text-anchor="middle" fill="#666">refreshed every few seconds</text>
+
+  <rect x="20" y="128" width="190" height="78" rx="6" fill="#f2faf6" stroke="#0a7d55" stroke-width="1.5"/>
+  <text x="115" y="151" font-family="Arial" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#0a7d55">STATIC FEED</text>
+  <text x="115" y="170" font-family="Arial" font-size="10.5" text-anchor="middle">GTFS, plain text tables</text>
+  <text x="115" y="186" font-family="Arial" font-size="10.5" text-anchor="middle">names, stops, route lines</text>
+  <text x="115" y="200" font-family="Arial" font-size="10" text-anchor="middle" fill="#666">changes once a month</text>
+
+  <line x1="212" y1="64" x2="300" y2="100" stroke="#14506f" stroke-width="2" marker-end="url(#a2)"/>
+  <line x1="212" y1="167" x2="300" y2="128" stroke="#14506f" stroke-width="2" marker-end="url(#a2)"/>
+
+  <rect x="305" y="90" width="150" height="50" rx="6" fill="#e8eef4" stroke="#0f3b5c" stroke-width="1.5"/>
+  <text x="380" y="110" font-family="Arial" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#0f3b5c">JOINED TOGETHER</text>
+  <text x="380" y="125" font-family="Arial" font-size="8.8" text-anchor="middle">97.8% of positions</text>
+  <text x="380" y="136" font-family="Arial" font-size="8.8" text-anchor="middle">get a real route name</text>
+
+  <line x1="457" y1="115" x2="540" y2="115" stroke="#14506f" stroke-width="2" marker-end="url(#a2)"/>
+  <rect x="545" y="82" width="120" height="66" rx="6" fill="#0f3b5c"/>
+  <text x="605" y="106" font-family="Arial" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#fff">"Route 764DOWN</text>
+  <text x="605" y="122" font-family="Arial" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#fff">passed Nehru Place</text>
+  <text x="605" y="138" font-family="Arial" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#fff">at 18:43:12"</text>
+</svg>
+<div class="cap">Figure 3 &mdash; Neither feed is useful alone. The live feed knows where, the static feed knows what.</div>
+</div>
+
+<h3>How the recording actually ran</h3>
+
+<p>Asking a server for data every 30 seconds for a week sounds trivial. It was the single most
+fragile part of the project, for an extremely boring reason: <strong>the laptop kept going to
+sleep.</strong></p>
+
+<p>A sleeping laptop records nothing. One night it slept through ten hours of data. We disabled
+sleep, but the real fix was to move the recorder to a <strong>cloud machine</strong> that has no lid
+to close. That cloud recorder is what collected the bulk of the 156 hours. It saved each finished
+hour of data into a separate storage branch so nothing was ever lost, even if the machine restarted.</p>
+
+<h2 id="p5">5. The pipeline, step by step</h2>
+
+<p>Raw GPS pings cannot be queried usefully. They have to be refined in stages, each stage producing
+something cleaner than the last. This layered approach is a standard industry pattern often called
+the <strong>medallion architecture</strong> &mdash; bronze, silver, gold &mdash; and the reason for it
+is simple: <strong>if a number looks wrong, you can walk backwards and find out exactly where it
+went wrong.</strong> Nothing is ever edited in place; each stage writes a new copy.</p>
+
+<div class="fig">
+<svg viewBox="0 0 700 430" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="a3" markerWidth="10" markerHeight="10" refX="9" refY="3.5" orient="auto">
+    <path d="M0,0 L9,3.5 L0,7 z" fill="#0f3b5c"/></marker></defs>
+  <g font-family="Arial">
+  <!-- boxes -->
+  <rect x="30" y="20" width="250" height="48" rx="5" fill="#f3d9bd" stroke="#b4610a" stroke-width="1.5"/>
+  <text x="44" y="40" font-size="12.5" font-weight="bold" fill="#8a4a08">RAW</text>
+  <text x="44" y="58" font-size="10.5">compressed binary blobs, one per 30 s</text>
+  <text x="290" y="48" font-size="10" fill="#666">~300 KB each, 150,000+ files</text>
+
+  <rect x="30" y="92" width="250" height="48" rx="5" fill="#ead9c0" stroke="#b4610a" stroke-width="1.5"/>
+  <text x="44" y="112" font-size="12.5" font-weight="bold" fill="#8a4a08">BRONZE</text>
+  <text x="44" y="130" font-size="10.5">unpacked into table form, one row per ping</text>
+  <text x="290" y="120" font-size="10" fill="#666">readable, but still raw and duplicated</text>
+
+  <rect x="30" y="164" width="250" height="48" rx="5" fill="#dde7ef" stroke="#14506f" stroke-width="1.5"/>
+  <text x="44" y="184" font-size="12.5" font-weight="bold" fill="#0f3b5c">SILVER</text>
+  <text x="44" y="202" font-size="10.5">cleaned, de-duplicated, labelled good or bad</text>
+  <text x="290" y="192" font-size="10" fill="#666">57.7M rows &middot; 0.274% marked bad</text>
+
+  <rect x="30" y="236" width="250" height="48" rx="5" fill="#cfe3d6" stroke="#0a7d55" stroke-width="1.5"/>
+  <text x="44" y="256" font-size="12.5" font-weight="bold" fill="#076045">CROSSINGS</text>
+  <text x="44" y="274" font-size="10.5">"bus B passed stop S at time T"</text>
+  <text x="290" y="264" font-size="10" fill="#666">9.3M events &mdash; the hard part, section 6</text>
+
+  <rect x="30" y="308" width="250" height="48" rx="5" fill="#bcdccb" stroke="#0a7d55" stroke-width="1.5"/>
+  <text x="44" y="328" font-size="12.5" font-weight="bold" fill="#076045">MARTS (gold)</text>
+  <text x="44" y="346" font-size="10.5">gaps, waits, scores per route and time band</text>
+  <text x="290" y="336" font-size="10" fill="#666">7.0M gaps &middot; 52 quality checks</text>
+
+  <rect x="30" y="380" width="250" height="40" rx="5" fill="#0f3b5c"/>
+  <text x="44" y="405" font-size="12.5" font-weight="bold" fill="#fff">REPORT CARD / APP / DOCUMENTS</text>
+
+  <!-- arrows -->
+  <line x1="155" y1="68" x2="155" y2="90" stroke="#0f3b5c" stroke-width="2" marker-end="url(#a3)"/>
+  <line x1="155" y1="140" x2="155" y2="162" stroke="#0f3b5c" stroke-width="2" marker-end="url(#a3)"/>
+  <line x1="155" y1="212" x2="155" y2="234" stroke="#0f3b5c" stroke-width="2" marker-end="url(#a3)"/>
+  <line x1="155" y1="284" x2="155" y2="306" stroke="#0f3b5c" stroke-width="2" marker-end="url(#a3)"/>
+  <line x1="155" y1="356" x2="155" y2="378" stroke="#0f3b5c" stroke-width="2" marker-end="url(#a3)"/>
+
+  <!-- side labels -->
+  <text x="470" y="83" font-size="10.5" fill="#444">unpack the protobuf</text>
+  <text x="470" y="155" font-size="10.5" fill="#444">clean &amp; judge each ping</text>
+  <text x="470" y="227" font-size="10.5" fill="#444">geometry: snap to route line</text>
+  <text x="470" y="299" font-size="10.5" fill="#444">aggregate into statistics</text>
+  <text x="470" y="371" font-size="10.5" fill="#444">publish</text>
+  <line x1="460" y1="79" x2="420" y2="79" stroke="#999" stroke-width="1"/>
+  <line x1="460" y1="151" x2="420" y2="151" stroke="#999" stroke-width="1"/>
+  <line x1="460" y1="223" x2="420" y2="223" stroke="#999" stroke-width="1"/>
+  <line x1="460" y1="295" x2="420" y2="295" stroke="#999" stroke-width="1"/>
+  <line x1="460" y1="367" x2="420" y2="367" stroke="#999" stroke-width="1"/>
+  </g>
+</svg>
+<div class="cap">Figure 4 &mdash; The pipeline. Each stage is a separate saved copy, so any number can be traced back to the exact GPS ping it came from.</div>
+</div>
+
+<h3>Stage 1 &rarr; 2: Raw to Bronze (unpacking)</h3>
+<p>The raw files are compressed binary. This stage unpacks each one into ordinary rows and columns
+and saves them in a format called <strong>Parquet</strong> &mdash; think of it as a spreadsheet file
+built for speed: it stores data column by column instead of row by row, so a question like "give me
+every latitude" reads only that column and ignores the rest. Reading 57 million rows takes seconds
+instead of minutes.</p>
+
+<h3>Stage 2 &rarr; 3: Bronze to Silver (cleaning)</h3>
+<p>This is where judgement happens. Every ping is examined and either kept or stamped with a reason
+for rejection. Crucially, <strong>rejected rows are kept, not deleted</strong> &mdash; they carry a
+label saying why. That way we can always report "we threw away 0.274% of the data, and here is the
+breakdown", instead of quietly losing it.</p>
+
+<table>
+<thead><tr><th>Check</th><th>What it catches</th><th>How many</th></tr></thead>
+<tbody>
+<tr><td><code>stale</code></td><td>The server kept serving an old position for a bus that stopped reporting</td><td class="num">11,858</td></tr>
+<tr><td><code>gps_jump</code></td><td>A bus that "moved" faster than any bus can &mdash; a GPS glitch</td><td class="num">3,079</td></tr>
+<tr><td><code>vehicle_ts_in_future</code></td><td>A timestamp from the future &mdash; a broken clock on the bus</td><td class="num">1,128</td></tr>
+<tr><td><code>outside_ncr</code></td><td>A position nowhere near Delhi at all</td><td class="num">49</td></tr>
+</tbody>
+</table>
+
+<p>This stage also does two quiet but important things:</p>
+<ul>
+  <li><strong>De-duplication.</strong> We poll every 30 seconds but buses report less often, so the
+      same position arrives repeatedly &mdash; on average 1.46 times. We keep the first sighting and
+      drop the repeats, otherwise one stationary bus would look like a hundred.</li>
+  <li><strong>The service day.</strong> A bus running at 1 a.m. belongs to the previous day's service,
+      not to the new calendar day. So our "day" runs 4 a.m. to 4 a.m., which is how transport
+      operators think. Without this, every night would be split in half across two dates.</li>
+</ul>
+
+<h2 id="p6">6. The hard part: the feed never says "a bus arrived"</h2>
+
+<p>Remember the problem from section 4. We get positions, not arrivals. But every single number in
+this project is built on gaps between arrivals. So we have to <strong>reconstruct</strong> arrivals
+from positions. This is the cleverest part of the project and it happens in three steps.</p>
+
+<h3>Step 1: Put the route on a ruler</h3>
+
+<p>A bus route is a wiggly line on a map. Comparing two positions on a wiggly line is awkward &mdash;
+"is 28.68, 77.14 before or after 28.69, 77.12?" has no obvious answer.</p>
+
+<p>So we <strong>straighten the route out</strong>. We take the official route line from the static
+feed and treat it as a tape measure: the start is 0 metres, and every point along it has a distance.
+A route might be 23,352 metres long. Now any position can be turned into a single number: "this bus
+is at metre 7,480".</p>
+
+<p>This technique is called <strong>linear referencing</strong>. It converts a two-dimensional
+problem into a one-dimensional one, and once you have done it, everything else becomes easy.</p>
+
+<div class="fig">
+<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg">
+  <g font-family="Arial">
+  <text x="10" y="18" font-size="12.5" font-weight="bold" fill="#0f3b5c">Before: a wiggly route and a bus somewhere near it</text>
+  <path d="M40,70 C110,35 160,105 230,70 S350,30 420,75 S540,110 620,65" fill="none" stroke="#8fb8d4" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="352" cy="38" r="6" fill="#b4610a"/>
+  <text x="362" y="34" font-size="10.5" fill="#b4610a">bus at 28.6834, 77.1474</text>
+  <line x1="352" y1="44" x2="349" y2="56" stroke="#b4610a" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <circle cx="349" cy="58" r="4" fill="#0f3b5c"/>
+  <text x="300" y="100" font-size="10" fill="#666">nearest point on the line</text>
+
+  <text x="10" y="150" font-size="12.5" font-weight="bold" fill="#0f3b5c">After: the same route as a straight ruler</text>
+  <line x1="40" y1="190" x2="620" y2="190" stroke="#8fb8d4" stroke-width="7" stroke-linecap="round"/>
+  <g stroke="#555" stroke-width="1">
+    <line x1="40" y1="183" x2="40" y2="197"/><line x1="185" y1="183" x2="185" y2="197"/>
+    <line x1="330" y1="183" x2="330" y2="197"/><line x1="475" y1="183" x2="475" y2="197"/>
+    <line x1="620" y1="183" x2="620" y2="197"/>
+  </g>
+  <g font-size="9.5" fill="#444" text-anchor="middle">
+    <text x="40" y="212">0 m</text><text x="185" y="212">5,838 m</text><text x="330" y="212">11,676 m</text>
+    <text x="475" y="212">17,514 m</text><text x="620" y="212">23,352 m</text>
+  </g>
+  <circle cx="358" cy="190" r="6" fill="#b4610a"/>
+  <text x="358" y="172" font-size="10.5" fill="#b4610a" text-anchor="middle" font-weight="bold">bus = metre 12,800</text>
+  </g>
+</svg>
+<div class="cap">Figure 5 &mdash; Linear referencing. Once the route is a ruler, "where is this bus" has a one-number answer.</div>
+</div>
+
+<p>We do the same thing to the stops: each stop gets a distance along its route. Nehru Place might be
+at metre 8,200. We placed <strong>67,149 stops</strong> onto route lines this way.</p>
+
+<div class="box key">
+<h4>A check that the data is trustworthy</h4>
+<p style="margin-bottom:0">When we placed each stop on its route's line, the typical stop landed just
+<strong>5 metres</strong> away from the line, and not one of the 67,149 was more than 132 metres off.
+That tells us the stop list and the route lines were surveyed together and agree with each other.
+If they had disagreed, every measurement after this point would have been built on sand.</p>
+</div>
+
+<h3>Step 2: Spot the moment a bus crossed a stop</h3>
+
+<p>Now the actual trick. We have a bus reporting its position every 30 seconds or so. We want to know
+when it passed metre 8,200 (Nehru Place).</p>
+
+<p>We look at consecutive reports from the same bus:</p>
+
+<ul>
+  <li>At 18:42:50 it was at metre <strong>8,050</strong> &mdash; before the stop.</li>
+  <li>At 18:43:20 it was at metre <strong>8,310</strong> &mdash; after the stop.</li>
+</ul>
+
+<p>So it must have crossed metre 8,200 somewhere in between. We work out where in between by simple
+proportion: the stop is 150 m past the first reading, out of 260 m travelled in total, so it crossed
+at 150 &divide; 260 = <strong>58% of the way through</strong> those 30 seconds. That puts the crossing
+at <strong>18:43:07</strong>.</p>
+
+<p>This is called <strong>interpolation</strong> &mdash; estimating a value between two known values.
+We did this 9.3 million times.</p>
+
+<div class="fig">
+<svg viewBox="0 0 680 215" xmlns="http://www.w3.org/2000/svg">
+  <g font-family="Arial">
+  <line x1="60" y1="110" x2="620" y2="110" stroke="#8fb8d4" stroke-width="7" stroke-linecap="round"/>
+
+  <circle cx="130" cy="110" r="8" fill="#14506f"/>
+  <text x="130" y="88" font-size="11" text-anchor="middle" font-weight="bold" fill="#14506f">18:42:50</text>
+  <text x="130" y="140" font-size="10.5" text-anchor="middle">metre 8,050</text>
+  <text x="130" y="155" font-size="9.5" text-anchor="middle" fill="#666">GPS says: before</text>
+
+  <circle cx="550" cy="110" r="8" fill="#14506f"/>
+  <text x="550" y="88" font-size="11" text-anchor="middle" font-weight="bold" fill="#14506f">18:43:20</text>
+  <text x="550" y="140" font-size="10.5" text-anchor="middle">metre 8,310</text>
+  <text x="550" y="155" font-size="9.5" text-anchor="middle" fill="#666">GPS says: after</text>
+
+  <line x1="373" y1="62" x2="373" y2="158" stroke="#b4610a" stroke-width="2" stroke-dasharray="5,3"/>
+  <polygon points="373,104 366,118 380,118" fill="#b4610a"/>
+  <text x="373" y="52" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#b4610a">NEHRU PLACE</text>
+  <text x="373" y="178" font-size="10.5" text-anchor="middle" fill="#b4610a">metre 8,200</text>
+  <text x="373" y="196" font-size="11.5" text-anchor="middle" font-weight="bold" fill="#b4610a">we calculate: 18:43:07</text>
+
+  <path d="M130,70 L373,70" stroke="#666" stroke-width="1"/>
+  <text x="250" y="65" font-size="9.5" text-anchor="middle" fill="#666">150 m</text>
+  <path d="M130,32 L550,32" stroke="#666" stroke-width="1"/>
+  <text x="340" y="27" font-size="9.5" text-anchor="middle" fill="#666">260 m travelled in 30 seconds</text>
+  </g>
+</svg>
+<div class="cap">Figure 6 &mdash; Reconstructing an arrival the feed never reported. 150 &divide; 260 of 30 seconds = 17 seconds after the first reading.</div>
+</div>
+
+<div class="box">
+<h4>But is that estimate any good?</h4>
+<p>A fair question, and we checked it rather than assuming. We re-measured a large sample of
+crossings using a slower but exact method and compared the two. The typical disagreement was under
+<strong>2 seconds</strong>, and 98.8% agreed within 30 seconds.</p>
+<p style="margin-bottom:0">Two seconds of error does not matter when the thing being measured is a
+gap of fifteen <em>minutes</em>. (These validation figures were measured on an earlier, smaller
+rebuild and have not been recomputed on the full week.)</p>
+</div>
+
+<h3>Step 3: Turn crossings into gaps, and gaps into waits</h3>
+
+<p>Once every crossing is known, the rest is arithmetic. At each stop, sort the crossings by time.
+The difference between one bus and the next is a <strong>gap</strong> (the technical word is
+<em>headway</em>). Feed those gaps into the formula from section 2, and you have the average wait.</p>
+
+<p>We then group by <strong>time band</strong>, because a route behaves completely differently at
+8 a.m. and at 11 p.m.:</p>
+
+<table>
+<thead><tr><th>Band</th><th>Hours</th></tr></thead>
+<tbody>
+<tr><td>Early</td><td>04:00 &ndash; 07:00</td></tr>
+<tr><td>Morning peak</td><td>07:00 &ndash; 11:00</td></tr>
+<tr><td>Midday</td><td>11:00 &ndash; 16:00</td></tr>
+<tr><td>Evening peak</td><td>16:00 &ndash; 21:00</td></tr>
+<tr><td>Night</td><td>21:00 &ndash; 04:00</td></tr>
+</tbody>
+</table>
+
+<h2 id="p7">7. Every tool used, and what it did here</h2>
+
+<p>People often list tools without saying why. Here is each one, what it is in plain words, and the
+specific job it did in this project.</p>
+
+<h3>The core of the pipeline</h3>
+<table>
+<thead><tr><th style="width:17%">Tool</th><th style="width:38%">What it is</th><th>What it did here</th></tr></thead>
+<tbody>
+<tr><td><strong>Python</strong></td><td>A programming language that is easy to read and has libraries for everything.</td><td>Everything. The recorder, the cleaner, the geometry, the statistics.</td></tr>
+<tr><td><strong>uv</strong></td><td>A tool that installs and manages Python libraries, very fast.</td><td>Makes sure the project runs identically on the laptop and on the cloud machine &mdash; same library versions, no surprises.</td></tr>
+<tr><td><strong>Parquet</strong></td><td>A file format for tables that stores data column by column instead of row by row.</td><td>Stores all 57.7 million rows. A question that needs two columns reads only those two, so it is many times faster than CSV and far smaller on disk.</td></tr>
+<tr><td><strong>DuckDB</strong></td><td>A database that runs inside your program instead of on a server &mdash; "SQLite for analytics".</td><td>The workhorse. Runs all the heavy queries directly on the Parquet files. No server to install, and it can spill to disk when data does not fit in memory &mdash; which saved us, see section 8.</td></tr>
+<tr><td><strong>dbt</strong></td><td>A tool for building a chain of SQL transformations, with built-in testing and documentation.</td><td>Builds the final report-card tables from the crossings, and runs <strong>52 automatic quality checks</strong> every time &mdash; "is this column ever empty?", "is this percentage ever above 100?". If any check fails, the build stops.</td></tr>
+<tr><td><strong>shapely</strong></td><td>A library for geometry: lines, points, distances.</td><td>All the map maths in section 6 &mdash; snapping buses to route lines, measuring how far off a bus is.</td></tr>
+<tr><td><strong>pyproj</strong></td><td>Converts between coordinate systems.</td><td>Latitude and longitude are angles, not metres, so you cannot measure distance with them directly. This converts Delhi's coordinates into a flat metre-based grid so "260 metres" is a real 260 metres.</td></tr>
+</tbody>
+</table>
+
+<h3>The engineering around it</h3>
+<table>
+<thead><tr><th style="width:17%">Tool</th><th style="width:38%">What it is</th><th>What it did here</th></tr></thead>
+<tbody>
+<tr><td><strong>Docker</strong></td><td>Packages a program together with everything it needs, so it runs the same anywhere.</td><td>Runs the supporting services below with one command, instead of installing five pieces of software by hand.</td></tr>
+<tr><td><strong>Kafka / Redpanda</strong></td><td>A queue for streaming data. Producers put messages in, consumers take them out, and nothing is lost if a consumer is down.</td><td>Demonstrates the live streaming path: positions flow in as they arrive rather than in hourly batches. Redpanda is a lighter version of Kafka that runs comfortably on a laptop.</td></tr>
+<tr><td><strong>Spark</strong></td><td>An engine for processing very large data across many machines.</td><td>Reads the live stream and keeps a continuously updated view of where every bus is.</td></tr>
+<tr><td><strong>PostgreSQL</strong></td><td>A traditional database, good at many small fast reads and writes.</td><td>Holds the current live state &mdash; the "where is bus X right now" table that an app would query.</td></tr>
+<tr><td><strong>Airflow</strong></td><td>A scheduler that runs jobs in a defined order and retries them when they fail.</td><td>Runs the daily chain automatically: unpack, clean, measure, score &mdash; in the right order, without anyone typing commands.</td></tr>
+<tr><td><strong>Prometheus &amp; Grafana</strong></td><td>Prometheus collects numbers about how a system is behaving; Grafana draws them as live graphs.</td><td>Answers "is the recorder still alive, and is it falling behind?" at a glance, instead of reading log files.</td></tr>
+<tr><td><strong>Streamlit</strong></td><td>Turns a Python script into a web app without writing any web code.</td><td>The front end &mdash; pick a route, see its report card and a map of where its waits are worst.</td></tr>
+</tbody>
+</table>
+
+<h3>Keeping it correct</h3>
+<table>
+<thead><tr><th style="width:17%">Tool</th><th style="width:38%">What it is</th><th>What it did here</th></tr></thead>
+<tbody>
+<tr><td><strong>Git &amp; GitHub</strong></td><td>Records every change ever made, and why.</td><td>Full history. Every finding in this project can be traced to the exact change that produced it.</td></tr>
+<tr><td><strong>GitHub Actions</strong></td><td>Runs tests automatically on a fresh machine every time code is pushed.</td><td>Catches "it works on my laptop" problems &mdash; a missing library, a file that only exists locally.</td></tr>
+<tr><td><strong>pytest</strong></td><td>Runs automated tests.</td><td><strong>276 tests.</strong> Several of them exist specifically because a bug got through once; section 8 tells those stories.</td></tr>
+<tr><td><strong>ruff</strong></td><td>Checks code style and spots obvious mistakes.</td><td>Keeps 2,000+ lines consistent, and catches things like an unused import or a line that is too long to read.</td></tr>
+</tbody>
+</table>
+
+<h2 id="p8">8. The problems we hit, and how we fixed them</h2>
+
+<p>This section is the most useful one if you want to understand what building something like this is
+actually like. Almost none of the difficulty was writing code. Nearly all of it was
+<strong>discovering that a number we had already published was wrong.</strong></p>
+
+<h3>Problem 1: We were merging unrelated routes together</h3>
+<p><strong>What happened.</strong> The live feed uses numeric route ids like <code>2455</code>. Early
+on, before we had the static feed, we tried to guess the real bus number from that id using
+arithmetic. It seemed to work.</p>
+<p><strong>Why it was wrong.</strong> It quietly merged routes that had nothing to do with each other
+into one. We were reporting the combined behaviour of several different bus routes as if it were one
+route.</p>
+<p><strong>The fix.</strong> Use the static feed's actual printed names. Now a route is
+<code>764DOWN</code> because the operator calls it that.</p>
+<p><strong>The lesson.</strong> A guess that produces plausible output is more dangerous than one that
+crashes, because nothing tells you it is wrong.</p>
+
+<h3>Problem 2: The same trip id appears on different days</h3>
+<p><strong>What happened.</strong> We grouped each bus journey by its <code>trip_id</code>. Sensible
+&mdash; until you notice that a trip id like <code>3415_22_47_398</code> means "route 3415 departing
+at 22:47", and the operator <em>reuses it every single day</em> on whichever bus is rostered.</p>
+<p><strong>Why it was wrong.</strong> Grouping by trip id alone spliced together two different buses
+on two different days into one impossible journey, teleporting across Delhi overnight.</p>
+<p><strong>The fix.</strong> Group by <strong>(service date, trip id)</strong> together.</p>
+<p><strong>How we found it.</strong> Only one collision existed in 112,351 trips &mdash; a single
+route where the same id ran on two recorded days. One bad row in a hundred thousand was enough to
+produce visibly wrong output.</p>
+
+<h3>Problem 3: Buses on a real route were being thrown away as "not in Delhi"</h3>
+<p><strong>What happened.</strong> To catch GPS glitches we rejected any position outside a box drawn
+around Delhi. We drew the box up to latitude 29.5.</p>
+<p><strong>Why it was wrong.</strong> Delhi's cluster buses run to <strong>Karnal</strong>, which is at
+latitude 29.69 &mdash; outside our box. Two perfectly healthy routes were having thousands of positions
+rejected, even though those buses were sitting a median of 12.6 metres from their own official route
+line. They were exactly where they were supposed to be; our box was wrong.</p>
+<p><strong>The fix.</strong> Widen the box to cover the operator's actual service area. Rejections for
+being "outside Delhi" fell from 2,550 to <strong>49</strong>.</p>
+<p><strong>The lesson.</strong> A sanity check written from an assumption about the world will
+cheerfully delete the parts of reality that disagree with it.</p>
+
+<h3>Problem 4: The laptop kept falling asleep</h3>
+<p><strong>What happened.</strong> The recorder ran on a laptop. The laptop slept. One night it slept
+through about ten hours.</p>
+<p><strong>The fix.</strong> Disable sleep, then move the recorder to a cloud machine with no lid.
+The cloud recorder collected most of the 156 hours. Even then it was interrupted twice &mdash; once by
+a closed window, once by a usage limit &mdash; so the final design pushes each completed hour of data
+to permanent storage immediately, rather than keeping it on the machine.</p>
+<p><strong>The lesson.</strong> The hardest part of collecting data over a week is not the code. It is
+keeping a computer awake.</p>
+
+<h3>Problem 5: The pipeline crashed with a geometry error that was not a geometry error</h3>
+<p><strong>What happened.</strong> After a week of data arrived, the stage that checks route shapes
+crashed with <code>GEOSException</code> &mdash; an error from the geometry library &mdash; on a route
+whose shape was completely valid.</p>
+<p><strong>The investigation.</strong> We re-ran the same route on its own, and it <em>passed</em>.
+An error that comes and goes is almost never about the data it points at. The real cause: that stage
+loaded <strong>every one of the 57.7 million positions into memory at once</strong> before narrowing
+them down. Its own code comment said this cost "about 60 MB, which the laptop can spare" &mdash; true
+when it was written for 6.5 million rows, false at nine times that. The laptop ran out of memory, and
+the geometry library reported the failed memory allocation as a geometry error.</p>
+<p><strong>The fix.</strong> Do the narrowing inside the database instead, where it can use disk when
+memory runs short, and reduce the sample per route from 20,000 positions to 4,000 &mdash; still far
+more than enough to measure an average.</p>
+<p><strong>The lesson.</strong> An error message tells you where a program died, not what killed it.
+Also: a comment that documents a measurement ("60 MB") silently expires when the data grows.</p>
+
+<h3>Problem 6: Half-recorded hours were being counted as whole days</h3>
+<p><strong>What happened.</strong> We published a table of the five routes with the shortest waits in
+the evening peak. All five were from the same date, 21 December.</p>
+<p><strong>Why that was suspicious.</strong> Checking that date, recording had only begun at 19:57 that
+evening. The "evening peak" (16:00&ndash;21:00) was therefore just a <strong>one-hour sliver</strong>.</p>
+<p><strong>Why it produced wrong numbers.</strong> A one-hour window physically cannot contain a
+40-minute gap followed by another bus. So a truncated band <em>always</em> reports short waits &mdash;
+for a reason that has nothing to do with the buses. Those five fake "best routes" had pushed the five
+genuine ones off the table.</p>
+<p><strong>The fix.</strong> A band only counts for a given day if the recording covers
+<strong>every hour</strong> of it. 32 of 41 band-days qualified; the rest were dropped. The corrected
+table now shows one route appearing on three separate days with nearly identical figures &mdash; which
+is what a genuinely reliable route looks like.</p>
+
+<h3>Problem 7: The "most reliable routes" table was ranking coincidences</h3>
+<p><strong>What happened.</strong> A table listed the routes whose figures varied least between days,
+under the heading "a figure for these can be quoted". Every entry had been seen on exactly
+<strong>two</strong> days, with a variation of 0%.</p>
+<p><strong>Why it was wrong.</strong> We checked whether this was a duplicate-data bug. It was not
+&mdash; the days really were different, with different numbers of buses. But that revealed something
+worse: with 3,500 routes to choose from, the very smallest variations will always belong to routes
+seen on only two days whose two numbers <em>happened</em> to land together. A route seen on eight days
+cannot coincide that precisely. The table was not finding reliable routes; it was finding lucky ones,
+and then recommending that people quote them.</p>
+<p><strong>The fix.</strong> Only consider routes seen on at least five days. The honest answer turned
+out to be better anyway: real routes varying just 6% across six days.</p>
+
+<h3>Problem 8: Our headline finding was an illusion &mdash; and this is the important one</h3>
+
+<div class="box warn">
+<p><strong>For weeks, this project's main published finding was:</strong> unevenness rises steadily
+through the day and is <em>worst at night</em>. We argued at length that this disproved the obvious
+explanation &mdash; because if traffic caused bunching, the evening rush should be worst and empty
+3 a.m. roads should be best. We found the opposite, so something other than traffic had to be at work.</p>
+<p style="margin-bottom:0"><strong>It was not true.</strong> It was an artefact of not having recorded
+enough nights.</p>
+</div>
+
+<p>Watch what happened to the night figure as more night data arrived:</p>
+
+<div class="fig">
+<svg viewBox="0 0 660 215" xmlns="http://www.w3.org/2000/svg">
+  <g font-family="Arial">
+  <line x1="95" y1="165" x2="630" y2="165" stroke="#333" stroke-width="1.5"/>
+  <line x1="95" y1="30" x2="95" y2="165" stroke="#333" stroke-width="1.5"/>
+  <g font-size="10" fill="#444" text-anchor="end">
+    <text x="88" y="38">2.4&times;</text><text x="88" y="78">2.2&times;</text>
+    <text x="88" y="118">2.0&times;</text><text x="88" y="158">1.8&times;</text>
+  </g>
+  <g stroke="#e0e6ec" stroke-width="1">
+    <line x1="95" y1="34" x2="630" y2="34"/><line x1="95" y1="74" x2="630" y2="74"/><line x1="95" y1="114" x2="630" y2="114"/>
+  </g>
+  <!-- 2.36 at 29h, 2.09 at 36.5h, 1.84 at 156h -->
+  <polyline points="175,42 340,96 580,154" fill="none" stroke="#b4610a" stroke-width="3"/>
+  <g fill="#b4610a">
+    <circle cx="175" cy="42" r="7"/><circle cx="340" cy="96" r="7"/><circle cx="580" cy="154" r="7"/>
+  </g>
+  <g font-size="11.5" font-weight="bold" fill="#b4610a" text-anchor="middle">
+    <text x="175" y="30">2.36&times;</text><text x="340" y="84">2.09&times;</text><text x="580" y="142">1.84&times;</text>
+  </g>
+  <g font-size="10.5" fill="#444" text-anchor="middle">
+    <text x="175" y="184">29 hours</text><text x="340" y="184">36.5 hours</text><text x="580" y="184">156 hours</text>
+    <text x="360" y="203" font-size="10.5" fill="#666">how much feed had been recorded when the figure was published</text>
+  </g>
+  </g>
+</svg>
+<div class="cap">Figure 7 &mdash; The "night is worst" finding, dissolving. Every time more night was recorded, the number fell.</div>
+</div>
+
+<p>A number that moves in one direction every time you add data is not measuring the world. It is
+measuring <strong>how little data you have</strong>. Small samples produce extreme values; as the
+sample grows, they drift back toward the truth. That is all this ever was.</p>
+
+<p>On the full week, the evening peak <em>is</em> the worst band (1.96&times;) and the early morning is
+the evenest (1.69&times;) &mdash; which is exactly what congestion-driven bunching predicts. The
+"surprising" finding was never there.</p>
+
+<div class="box key">
+<h4>The redeeming detail</h4>
+<p style="margin-bottom:0">The old document had flagged this itself. It said, in print:
+<em>"read the night row as the least settled number in this document."</em> It also recorded the night
+figure's earlier value so the movement could be seen. That honesty is the only reason the error was
+caught rather than quietly inherited &mdash; and it is why the project writes down what it is unsure
+about instead of only what it has concluded.</p>
+</div>
+
+<p>The same correction applied to a second claim. We had reported that a route's night-time ranking
+was meaningless from one night to the next (a correlation of just 0.23) and told readers never to say
+"this route is bad at night". On a week of data that correlation is <strong>0.54</strong> &mdash;
+higher than what the evening peak itself used to manage. Again: it was thin, not unstable.</p>
+
+<h2 id="p9">9. What the data says</h2>
+
+<h3>The headline</h3>
+
+<div class="box key" style="text-align:center">
+<p style="font-size:1.3rem; margin:.3em 0;"><strong>Passengers wait 1.86&times; longer</strong></p>
+<p style="margin:.2em 0">than they would if exactly the same buses were spaced evenly.</p>
+<p style="margin:.5em 0 0; font-size:.95rem; color:#555;">Average wait 19.2 minutes, against a typical
+gap of 20.8 minutes. Measured over 7,013,253 gaps at real named stops.</p>
+</div>
+
+<p>Read that carefully, because it is easy to misread. It does not say Delhi needs more buses. It says
+that with the buses <em>already running</em>, passengers wait nearly twice as long as they need to.
+The unevenness is the problem, not the quantity.</p>
+
+<h3>By time of day</h3>
+
+<table>
+<thead><tr><th>Time band</th><th>Average wait</th><th>Typical gap</th><th>Unevenness</th><th>Arrive bunched</th><th>Long gaps</th></tr></thead>
+<tbody>
+<tr><td>Early (04&ndash;07)</td><td class="num">10.9 min</td><td class="num">12.9 min</td><td class="num"><strong>1.69&times;</strong></td><td class="num">12.5%</td><td class="num">17.3%</td></tr>
+<tr><td>Morning peak (07&ndash;11)</td><td class="num">17.8 min</td><td class="num">20.8 min</td><td class="num"><strong>1.71&times;</strong></td><td class="num">11.7%</td><td class="num">16.5%</td></tr>
+<tr><td>Midday (11&ndash;16)</td><td class="num">20.7 min</td><td class="num">21.5 min</td><td class="num"><strong>1.92&times;</strong></td><td class="num">12.8%</td><td class="num">19.1%</td></tr>
+<tr><td>Evening peak (16&ndash;21)</td><td class="num">22.3 min</td><td class="num">22.7 min</td><td class="num"><strong>1.96&times;</strong></td><td class="num">14.0%</td><td class="num">20.3%</td></tr>
+<tr><td>Night (21&ndash;04)</td><td class="num">18.8 min</td><td class="num">20.4 min</td><td class="num"><strong>1.84&times;</strong></td><td class="num">14.6%</td><td class="num">20.6%</td></tr>
+</tbody>
+</table>
+
+<div class="fig">
+<svg viewBox="0 0 660 215" xmlns="http://www.w3.org/2000/svg">
+  <g font-family="Arial">
+  <text x="10" y="16" font-size="12" font-weight="bold" fill="#0f3b5c">Unevenness by time of day (1.00&times; would be perfectly even)</text>
+  <line x1="130" y1="190" x2="630" y2="190" stroke="#333" stroke-width="1.5"/>
+  <!-- scale: 1.0 at x=130, 2.0 at x=600 => 470 px per 1.0 -->
+  <line x1="130" y1="36" x2="130" y2="190" stroke="#0a7d55" stroke-width="2" stroke-dasharray="4,3"/>
+  <text x="130" y="206" font-size="9.5" text-anchor="middle" fill="#0a7d55">1.00&times; ideal</text>
+  <g font-size="10.5">
+    <text x="124" y="54" text-anchor="end">Early</text>
+    <rect x="130" y="42" width="324" height="17" fill="#8fb8d4"/><text x="462" y="55" font-weight="bold" fill="#14506f">1.69&times;</text>
+    <text x="124" y="83" text-anchor="end">Morning peak</text>
+    <rect x="130" y="71" width="334" height="17" fill="#8fb8d4"/><text x="472" y="84" font-weight="bold" fill="#14506f">1.71&times;</text>
+    <text x="124" y="112" text-anchor="end">Midday</text>
+    <rect x="130" y="100" width="432" height="17" fill="#6ba3c6"/><text x="570" y="113" font-weight="bold" fill="#14506f">1.92&times;</text>
+    <text x="124" y="141" text-anchor="end">Evening peak</text>
+    <rect x="130" y="129" width="451" height="17" fill="#b4610a"/><text x="589" y="142" font-weight="bold" fill="#b4610a">1.96&times;</text>
+    <text x="124" y="170" text-anchor="end">Night</text>
+    <rect x="130" y="158" width="395" height="17" fill="#8fb8d4"/><text x="533" y="171" font-weight="bold" fill="#14506f">1.84&times;</text>
+  </g>
+  </g>
+</svg>
+<div class="cap">Figure 8 &mdash; The evening peak is the worst band. An earlier version of this project said it was the night; see Problem 8.</div>
+</div>
+
+<h3>The shape of the gaps</h3>
+
+<p>Of 8.46 million gaps measured between buses at stops:</p>
+
+<table>
+<thead><tr><th>Gap between buses</th><th>Share</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>Under 2 minutes</td><td class="num"><strong>10.4%</strong></td><td>Buses arriving in pairs &mdash; bunching</td></tr>
+<tr><td>Median</td><td class="num">14.9 min</td><td>The middle of the distribution</td></tr>
+<tr><td>Over 30 minutes</td><td class="num"><strong>26.8%</strong></td><td>More than one gap in four is over half an hour</td></tr>
+</tbody>
+</table>
+
+<p>Those two extremes are the <em>same</em> phenomenon seen from both ends. A bus arriving 90 seconds
+behind another one is not bonus service &mdash; it is a bus that should have been filling one of those
+half-hour holes. Fix the bunching and both numbers improve together.</p>
+
+<h3>The most important result: does any of this repeat?</h3>
+
+<p>A single measurement is a story; a repeated one is a fact. If we say "route 764 has bad evening
+waits", that is only useful if it is true <em>tomorrow</em> as well. So we checked every route on
+every pair of days we recorded it.</p>
+
+<table>
+<thead><tr><th>Question</th><th>Answer</th></tr></thead>
+<tbody>
+<tr><td>How many route-and-band combinations were seen on more than one day?</td><td class="num"><strong>93.5%</strong> (3,501 of 3,746) &mdash; most on six to eight days</td></tr>
+<tr><td>How much does a route's wait move between days?</td><td class="num">About <strong>45%</strong> of itself. A route reported at 20 min may be 15&ndash;25 min on a given day.</td></tr>
+<tr><td>Does the <em>ranking</em> of routes hold between days?</td><td class="num">Yes, in every band. Correlation 0.54 to 0.83.</td></tr>
+</tbody>
+</table>
+
+<div class="box key">
+<h4>What this actually tells you &mdash; and it is subtle</h4>
+<p>The exact minutes are <strong>not</strong> dependable. Do not promise anybody "a 19-minute wait".</p>
+<p style="margin-bottom:0">But the <strong>ordering is</strong>. A route that waits badly today tends to
+wait badly tomorrow. So the right use of this project is
+<em>"these are the twenty worst routes in the evening peak, go and look at them"</em> &mdash;
+not <em>"route 764 has a 22.3-minute wait"</em>. One is a reliable conclusion. The other is false
+precision.</p>
+</div>
+
+<h3>Two routes that fail in completely different ways</h3>
+
+<p>One score hides which problem a route has. These two had almost the same long wait, for opposite
+reasons:</p>
+
+<table>
+<thead><tr><th>Route</th><th>Average wait</th><th>Typical gap</th><th>Bunched</th><th>Diagnosis</th></tr></thead>
+<tbody>
+<tr><td><strong>709DOWN</strong></td><td class="num">47.1 min</td><td class="num">45.4 min</td><td class="num">7.9%</td><td>Nothing is going wrong operationally. There are simply <strong>not enough buses</strong> &mdash; a 45-minute gap is the service as designed.</td></tr>
+<tr><td><strong>516DOWN</strong></td><td class="num">48.6 min</td><td class="num"><strong>7.8 min</strong></td><td class="num">0.0%</td><td>The damning case. Buses run every 8 minutes on paper, yet the wait is 49 minutes, with 31% of gaps running long. <strong>The buses exist and the passenger never sees them.</strong></td></tr>
+</tbody>
+</table>
+
+<p>709DOWN needs investment. 516DOWN needs a dispatcher. A single "reliability score" would have
+called them the same thing, which is why the report card always publishes the typical gap and the
+bunching rate alongside the score.</p>
+
+<h2 id="p10">10. What we did <em>not</em> do, and why</h2>
+
+<p>A project is only trustworthy if it is clear about its own limits. Every item below is a known
+gap, deliberately left open rather than papered over.</p>
+
+<h3>We do not measure lateness</h3>
+<p>The obvious question is "are the buses on time?" We cannot answer it, and we chose not to fake an
+answer. To measure lateness you must match each real journey to the scheduled journey it was meant to
+be. We tried: only <strong>6.6%</strong> of observed journeys start when the schedule says, and the
+nearest scheduled departure is typically <strong>5 minutes</strong> away from the real one. Matching on
+"nearest" would therefore be wrong most of the time, and every lateness figure built on it would
+inherit that error invisibly. So we measure each route against its own behaviour instead.</p>
+
+<h3>Nobody has stood at a bus stop with a notebook</h3>
+<p>This is the biggest open item in the whole project. Everything is validated
+<em>internally</em> &mdash; the positions sit a median 10.5 metres from the official route line, the
+interpolation agrees with a slower exact method to within 2 seconds, 52 automated checks pass. But no
+human has ever watched a bus arrive and confirmed our file says the same thing.</p>
+<p>Internal consistency cannot catch an error that is baked into the whole chain. One person, one hour,
+one busy stop, twice, would settle it. No amount of extra computing replaces it.</p>
+
+<h3>Terminals are mostly not measured</h3>
+<p>Our definition of a crossing requires a position <em>before</em> and <em>after</em> the stop. A
+route's first stop sits at the very start of its line, so there is no "before". Consequently:</p>
+<table>
+<thead><tr><th>Stop</th><th>Share where any arrival was measured</th></tr></thead>
+<tbody>
+<tr><td>First stop of the route</td><td class="num"><strong>33.1%</strong></td></tr>
+<tr><td>Last stop of the route</td><td class="num"><strong>66.2%</strong></td></tr>
+<tr><td>Every stop in between</td><td class="num"><strong>99.1%</strong></td></tr>
+</tbody>
+</table>
+<p>Nothing is broken &mdash; a bus <em>departing</em> a terminal is genuinely a different event from a
+bus <em>passing</em> a stop, and this method only sees the second kind. We know how to close the gap
+(treat the first position at a terminal as an arrival), but that changes what the word "crossing"
+means, so it is a decision to be taken openly rather than slipped into a routine update.</p>
+
+<h3>Stop-level figures are thin</h3>
+<p>A route has plenty of data. A <em>single stop in a single time band on a single day</em> has a median
+of only <strong>9</strong> gaps. Route-level numbers are solid; individual stop numbers should be read
+as a shape along the route, not as a measurement of that one stop. A week of extra recording moved that
+median from 8 to 9 &mdash; which tells us the thinness is structural, not a sampling problem. There are
+many stops and only so many buses.</p>
+
+<h3>Other known limits</h3>
+<ul>
+  <li><strong>Cluster buses only.</strong> DTC's own fleet is promised to the feed but is absent from it.</li>
+  <li><strong>One week of one December.</strong> Seasonal effects are completely unmeasured.</li>
+  <li><strong>10.47% of positions are discarded</strong> for sitting too far from their own route's line.
+      They are dropped rather than explained, and that is a real unexplained residue.</li>
+  <li><strong>Biased towards routes that behave.</strong> The repeatability check needs enough data per
+      day, which excludes the thinnest, most infrequent routes &mdash; and those are exactly the ones
+      most likely to be unreliable. So the published stability is, if anything, flattering.</li>
+  <li><strong>Weekday versus weekend has not been analysed</strong>, although the data now supports it:
+      the recording covers a Saturday, a Sunday and three weekdays as complete days. This is the
+      cheapest remaining finding and needs no new data.</li>
+</ul>
+
+<h2 id="p11">11. Glossary</h2>
+
+<dl>
+  <dt>Headway</dt><dd>The gap in time between one bus and the next on the same route at the same stop. The core measurement of this project.</dd>
+  <dt>AWT (Average Wait Time)</dt><dd>How long a passenger arriving at a random moment waits on average. Always worse than half the headway when service is uneven &mdash; see section 2.</dd>
+  <dt>Unevenness</dt><dd>Our headline measure: 2 &times; AWT &divide; typical gap. A perfectly even route scores 1.00 whatever its frequency.</dd>
+  <dt>Bunching</dt><dd>Two or more buses arriving together, with a long hole behind them. Self-reinforcing, and the main thing this project measures.</dd>
+  <dt>GTFS</dt><dd>General Transit Feed Specification. The worldwide standard for publishing transit data. The static version describes routes and stops; the Realtime version describes live vehicles.</dd>
+  <dt>Protobuf (Protocol Buffers)</dt><dd>A compact binary format for sending structured data. Smaller and faster than text, but needs a library to read.</dd>
+  <dt>Crossing</dt><dd>Our reconstructed event: "this bus passed this stop at this time". The feed never reports these; we calculate them.</dd>
+  <dt>Linear referencing</dt><dd>Turning a position on a wiggly route into a single distance-along-the-route number. Makes the geometry tractable.</dd>
+  <dt>Interpolation</dt><dd>Estimating a value between two known values &mdash; here, the moment a bus crossed a stop, from the positions just before and just after.</dd>
+  <dt>Service day</dt><dd>A transport day, running 04:00 to 04:00 rather than midnight to midnight, so a late-night bus belongs to the day it set out on.</dd>
+  <dt>Time band</dt><dd>A part of the day (early, morning peak, midday, evening peak, night) analysed separately, because routes behave very differently across them.</dd>
+  <dt>Medallion architecture</dt><dd>The practice of refining data in named stages (raw, bronze, silver, gold/marts), each saved separately, so any number can be traced back to its source.</dd>
+  <dt>Parquet</dt><dd>A column-oriented file format for tables. Fast for analytics because a query reads only the columns it needs.</dd>
+  <dt>Spearman correlation</dt><dd>A measure, from 0 to 1, of whether two rankings agree. We use it to ask whether yesterday's league table of routes predicts today's.</dd>
+  <dt>Geofence</dt><dd>A boundary box used to reject positions that are implausibly far away. Ours was initially drawn too small &mdash; see Problem 3.</dd>
+</dl>
+
+<h2 id="p12" class="page-break">12. If you remember only five things</h2>
+
+<div class="box key">
+<h4>1. The buses are already there. They are just not spread out.</h4>
+<p style="margin-bottom:0">Passengers wait <strong>1.86&times;</strong> longer than the same buses,
+evenly spaced, would require. That gap is unevenness, not a shortage of buses, and closing it needs no
+new vehicles.</p>
+</div>
+
+<div class="box key">
+<h4>2. Average wait is always worse than half the gap.</h4>
+<p style="margin-bottom:0">Because passengers trickle in continuously, far more of them are caught in
+long gaps than in short ones. A route alternating 3-minute and 36-minute gaps gives a
+<strong>15.7</strong>-minute average wait, not 7. This single fact is why the project exists.</p>
+</div>
+
+<div class="box key">
+<h4>3. The feed never says "a bus arrived" &mdash; we had to reconstruct every arrival.</h4>
+<p style="margin-bottom:0">Delhi's live feed carries positions only. We straighten each route into a
+ruler, find the two positions either side of a stop, and work out the crossing moment by proportion.
+Nine million times, accurate to about two seconds.</p>
+</div>
+
+<div class="box key">
+<h4>4. Trust the ranking, not the minutes.</h4>
+<p style="margin-bottom:0">A route's exact wait moves about <strong>45%</strong> between days, so
+"22.3 minutes" is false precision. But the <em>order</em> of routes holds (correlation 0.54&ndash;0.83).
+Use this to say "these are the worst twenty routes", never "this route waits 22.3 minutes".</p>
+</div>
+
+<div class="box key">
+<h4>5. The most valuable thing the project produced was catching itself being wrong.</h4>
+<p style="margin-bottom:0">Its headline finding &mdash; "unevenness peaks at night, which disproves the
+traffic explanation" &mdash; was an illusion created by too few recorded nights. The figure fell from
+2.36&times; to 2.09&times; to <strong>1.84&times;</strong> as more data arrived. It was caught only
+because the project had written down, in print, that it was unsure about that number. Recording what
+you do not know is not a weakness in an analysis. It is the part that makes the rest believable.</p>
+</div>
+
+<div style="margin-top:2.5em; padding-top:1em; border-top:2px solid #0f3b5c; font-size:.9rem; color:#555;">
+<p><strong>Where to go next in the project itself:</strong></p>
+<ul style="margin-bottom:0">
+  <li><code>docs/findings.md</code> &mdash; every result with its full caveats</li>
+  <li><code>docs/repeatability.md</code> &mdash; the day-to-day reproducibility check in detail</li>
+  <li><code>docs/headline.md</code> &mdash; the headline table, regenerated automatically from the data</li>
+  <li><code>docs/route_identity.md</code> &mdash; the story of Problem 1, in full</li>
+  <li><code>docs/NEXT_SESSION.md</code> &mdash; current state and what remains open</li>
+</ul>
+</div>
+
+</body>
+</html>
