@@ -11,34 +11,38 @@ number" is the `route_key` they share. Unevenness is `2 x AWT / typical gap`: an
 scores 1.00 whatever its frequency, so everything above that is unevenness and nothing in it is
 the timetable's fault.
 
+Only whole band-days count: a (day, band) is included when the recording covers every hour of that
+band. 32 of 41 band-days qualify. The rest are the edges of the recording, and
+including them would report a one-hour sliver of an evening peak as the whole evening.
+
 ## Overall
 
 | measure | value |
 |---|---|
-| service days | 3 |
-| route directions | 981 |
-| bus numbers | 587 |
-| headways measured | 693,013 |
-| mean AWT | 17.33 min |
-| mean typical gap | 17.66 min |
-| **unevenness** | **1.96x** |
-| stops scored | 4,889 |
-| ... under 3,378 distinct names | two directions of a road usually share one name |
-| (stop, band, day) cells | 61,365 |
-| cells whose AWT exceeds their own mean gap | 14,765 (24.1%) |
+| service days | 10 |
+| route directions | 1,259 |
+| bus numbers | 748 |
+| headways measured | 7,013,253 |
+| mean AWT | 19.24 min |
+| mean typical gap | 20.75 min |
+| **unevenness** | **1.86x** |
+| stops scored | 5,514 |
+| ... under 3,766 distinct names | two directions of a road usually share one name |
+| (stop, band, day) cells | 560,256 |
+| cells whose AWT exceeds their own mean gap | 108,759 (19.4%) |
 
 ## By time band
 
 | time band | route directions | headways | AWT | typical gap | **unevenness** | bunched | gaps |
 |---|---|---|---|---|---|---|---|
-| Early (04-07) | 265 | 47,684 | 11.2 min | 13.3 min | **1.68x** | 13.2% | 17.3% |
-| Morning peak (07-11) | 378 | 77,435 | 11.3 min | 12.7 min | **1.78x** | 13.4% | 19.9% |
-| Midday (11-16) | 120 | 14,420 | 6.2 min | 6.8 min | **1.80x** | 13.3% | 19.6% |
-| Evening peak (16-21) | 805 | 402,509 | 19.3 min | 19.7 min | **1.96x** | 14.2% | 20.7% |
-| Night (21-04) | 473 | 150,965 | 20.8 min | 19.9 min | **2.09x** | 15.2% | 22.4% |
+| Early (04-07) | 339 | 352,036 | 10.9 min | 12.9 min | **1.69x** | 12.5% | 17.3% |
+| Morning peak (07-11) | 954 | 2,162,443 | 17.8 min | 20.8 min | **1.71x** | 11.7% | 16.5% |
+| Midday (11-16) | 1,091 | 1,737,379 | 20.7 min | 21.5 min | **1.92x** | 12.8% | 19.1% |
+| Evening peak (16-21) | 948 | 2,136,209 | 22.3 min | 22.7 min | **1.96x** | 14.0% | 20.3% |
+| Night (21-04) | 629 | 625,186 | 18.8 min | 20.4 min | **1.84x** | 14.6% | 20.6% |
 
-Evenest band: **Early (04-07)** at 1.68x.
-Most uneven: **Night (21-04)** at 2.09x.
+Evenest band: **Early (04-07)** at 1.69x.
+Most uneven: **Evening peak (16-21)** at 1.96x.
 
 ## What this table cannot tell you
 

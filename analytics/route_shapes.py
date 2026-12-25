@@ -42,7 +42,10 @@ OUT = Path("data/marts/route_shapes.parquet")
 SIMPLIFY_M = 25.0
 GOOD_FIT_M = 150.0
 # Enough fixes to pin down a median without reading a whole busy route into memory.
-FIT_SAMPLE_FIXES = 20_000
+# Enough to pin a median and a p90 distance to the path many times over, and small enough that
+# every route's sample together stays well inside the laptop's memory however long the recording
+# runs. It was 20,000, which was comfortable at 6.5M fixes and not at 57.7M.
+FIT_SAMPLE_FIXES = 4_000
 MIN_FIXES_FOR_FIT = 20
 
 SCHEMA = pa.schema([
@@ -136,15 +139,35 @@ def fit(path: LineString, lon: np.ndarray, lat: np.ndarray) -> tuple[int, float,
     )
 
 
-def observed_fixes(con: duckdb.DuckDBPyConnection) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Every observed position, grouped by route, read in one pass.
+def observed_fixes(
+    con: duckdb.DuckDBPyConnection, max_per_route: int = FIT_SAMPLE_FIXES
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """At most ``max_per_route`` evenly spaced positions per route, grouped by route.
 
-    One query per route against the parquet glob meant 2,247 scans of the same files. Sorting
-    once and slicing is a few seconds and about 60 MB, which the laptop can spare.
+    One query per route against the parquet glob meant 2,247 scans of the same files, so this
+    reads once and slices. The sampling is in SQL rather than in NumPy afterwards, and that part
+    is not an optimisation -- it is what lets the module survive a long recording. Pulling every
+    fix first meant materialising one NumPy row per fix: fine at the 6.5M of a day or two, but
+    after a week it is 57.7M, with route_id as 57.7M Python strings. On a 16 GB laptop that runs
+    the machine out of memory, and the way it announces itself is a bare GEOSException with no
+    message from a later shapely call, on a geometry that is perfectly valid -- an allocation
+    failure wearing a geometry error's clothes. DuckDB spills to disk; NumPy does not.
+
+    The stride is the same ``n // max + 1`` the caller used to apply, so a route is still
+    represented along its whole length instead of over-weighting one busy stretch. Ordering by
+    time within the route makes which fixes survive deterministic, which it was not before.
     """
-    cols = con.execute(
-        "select route_id, lon, lat from fixes order by route_id"
-    ).fetchnumpy()
+    cols = con.execute(f"""
+        select route_id, lon, lat
+        from (
+            select route_id, lon, lat,
+                   row_number() over (partition by route_id order by vehicle_ts) - 1 as rn,
+                   count(*)     over (partition by route_id)                         as n
+            from fixes
+        )
+        where rn % (n // {int(max_per_route)} + 1) = 0
+        order by route_id
+    """).fetchnumpy()
     route = cols["route_id"].astype(str)
     lon, lat = cols["lon"], cols["lat"]
     edges = np.flatnonzero(np.r_[True, route[1:] != route[:-1], True])
@@ -169,12 +192,8 @@ def build(static_dir: Path = STATIC_DIR, silver_glob: str = SILVER_GLOB) -> pa.T
         path = to_metres(shapely.from_wkt(wkt)).simplify(SIMPLIFY_M)
         if path.length <= 0:
             continue
+        # Already capped at FIT_SAMPLE_FIXES and evenly spaced, by observed_fixes' query.
         lon, lat = fixes.get(route_id, (np.empty(0), np.empty(0)))
-        if lon.size > FIT_SAMPLE_FIXES:
-            # Evenly spaced, not random: a stride keeps the whole route represented, where a
-            # random sample of a route with one very busy stretch over-weights that stretch.
-            step = lon.size // FIT_SAMPLE_FIXES + 1
-            lon, lat = lon[::step], lat[::step]
         n_in, median_fit, p90_fit, within = fit(path, lon, lat)
         good = n_in >= MIN_FIXES_FOR_FIT and median_fit <= GOOD_FIT_M and within >= 80
         out.append({

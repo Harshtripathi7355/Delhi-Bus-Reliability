@@ -43,7 +43,17 @@ WAREHOUSE = Path("data/warehouse.duckdb")
 OUT = Path("docs/repeatability.md")
 
 # Per day, per cell. Below this the day's own AWT is too noisy to compare with another day's.
+# Band lengths in hours, for the whole-band-day filter; see analytics.headline.
+BAND_HOURS = {"early": 3, "am_peak": 4, "midday": 5, "pm_peak": 5, "night": 7}
+
 MIN_HEADWAYS = 50
+# "Most stable" is picked by smallest spread, and a spread can only be small by luck when there
+# are few days to disagree: with thousands of cells, the very smallest spreads all belong to
+# two-day cells whose two figures coincided, not to routes that are actually dependable. A cell
+# seen on many days cannot coincide that precisely. So the stable table is restricted to cells
+# with at least this many days. The unstable table needs no such guard: a large spread takes real
+# variation to produce, so thinness biases that table towards the middle, not towards its top.
+MIN_DAYS_FOR_STABLE = 5
 # A route pair needs this many shared routes before a correlation between two days means anything.
 MIN_ROUTES_FOR_CORRELATION = 15
 
@@ -66,15 +76,35 @@ def connect(warehouse: Path = WAREHOUSE) -> duckdb.DuckDBPyConnection:
 
 
 def cells(con: duckdb.DuckDBPyConnection, min_headways: int = MIN_HEADWAYS) -> pd.DataFrame:
-    """One row per route, band and service date, for cells thick enough to compare."""
+    """One row per route, band and service date, for cells thick enough to compare.
+
+    Restricted to band-days the recording covers in full, for the same reason as
+    `analytics.headline`: a band seen for one hour of its five reports a short wait because the
+    window is too narrow to hold a long gap, not because the buses came. Comparing that against a
+    whole day of the same band would measure the recording, not the service.
+    """
+    needed = ", ".join(f"('{b}', {h})" for b, h in BAND_HOURS.items())
+    con.execute(f"""
+        create or replace temp view complete_band_days as
+        with covered as (
+          select service_date, time_band, count(distinct hour(crossing_ist)) as hrs
+          from w.main.stg_crossings
+          group by 1, 2
+        ),
+        needed(time_band, need) as (values {needed})
+        select c.service_date, c.time_band
+        from covered c join needed n using (time_band)
+        where c.hrs >= n.need
+    """)
     return con.execute(
         """
-        select strftime(service_date, '%Y-%m-%d') as service_date,
-               route_id, route_short_name, time_band, awt_min,
-               typical_headway_min, bunching_pct, headways
-        from w.main.mart_route_reliability
-        where headways >= ?
-        order by route_id, time_band, service_date
+        select strftime(r.service_date, '%Y-%m-%d') as service_date,
+               r.route_id, r.route_short_name, r.time_band, r.awt_min,
+               r.typical_headway_min, r.bunching_pct, r.headways
+        from w.main.mart_route_reliability r
+        join complete_band_days c using (service_date, time_band)
+        where r.headways >= ?
+        order by r.route_id, r.time_band, r.service_date
         """,
         [min_headways],
     ).df()
@@ -228,19 +258,32 @@ def report(cov: pd.DataFrame, spr: pd.DataFrame, ranks: pd.DataFrame, min_headwa
                 f"| {r.route_short_name} | {BAND_LABEL.get(r.time_band, r.time_band)} | {r.days} "
                 f"| {r.mean_awt:.1f} min | {r.min_awt:.1f} | {r.max_awt:.1f} | {r.rel_range:.0f}% |"
             )
+        steady = valid[valid["days"] >= MIN_DAYS_FOR_STABLE]
         lines += [
             "",
-            "**Most stable routes** — a figure for these can be quoted:",
+            f"**Most stable routes** — a figure for these can be quoted. Restricted to cells seen "
+            f"on at least {MIN_DAYS_FOR_STABLE} days: among two-day cells the smallest spreads are "
+            f"coincidences, not dependability.",
             "",
-            "| route | band | days | mean wait | best day | worst day | spread |",
-            "|---|---|---|---|---|---|---|",
         ]
-        for r in valid.tail(8).iloc[::-1].itertuples():
-            lines.append(
-                f"| {r.route_short_name} | {BAND_LABEL.get(r.time_band, r.time_band)} | {r.days} "
-                f"| {r.mean_awt:.1f} min | {r.min_awt:.1f} | {r.max_awt:.1f} | {r.rel_range:.0f}% |"
-            )
-        lines.append("")
+        if steady.empty:
+            lines += [
+                f"No cell was seen on {MIN_DAYS_FOR_STABLE} or more days, so there is nothing "
+                "here that a figure could honestly be quoted for.",
+                "",
+            ]
+        else:
+            lines += [
+                "| route | band | days | mean wait | best day | worst day | spread |",
+                "|---|---|---|---|---|---|---|",
+            ]
+            for r in steady.tail(8).iloc[::-1].itertuples():
+                lines.append(
+                    f"| {r.route_short_name} | {BAND_LABEL.get(r.time_band, r.time_band)} "
+                    f"| {r.days} | {r.mean_awt:.1f} min | {r.min_awt:.1f} | {r.max_awt:.1f} "
+                    f"| {r.rel_range:.0f}% |"
+                )
+            lines.append("")
 
     lines += ["## 3. Does the league table hold from day to day?", ""]
     if ranks.empty:

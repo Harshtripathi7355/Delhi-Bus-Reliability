@@ -9,18 +9,42 @@ of them measures nothing.
 
 ## 1. How much can be compared at all
 
-Of **1,895** (route, band) cells thick enough to use, **707** were seen on more than one day (37.3%).
+Of **3,746** (route, band) cells thick enough to use, **3,501** were seen on more than one day (93.5%).
 
 | time band | days seen | cells |
 |---|---|---|
-| Early (04-07) | 1 | 246 |
-| Morning peak (07-11) | 1 | 353 |
-| Midday (11-16) | 1 | 102 |
-| Evening peak (16-21) | 1 | 359 |
-| Evening peak (16-21) | 2 | 406 |
-| Night (21-04) | 1 | 128 |
-| Night (21-04) | 2 | 297 |
-| Night (21-04) | 3 | 4 |
+| Early (04-07) | 1 | 25 |
+| Early (04-07) | 2 | 22 |
+| Early (04-07) | 3 | 19 |
+| Early (04-07) | 4 | 18 |
+| Early (04-07) | 5 | 21 |
+| Early (04-07) | 6 | 25 |
+| Early (04-07) | 7 | 184 |
+| Morning peak (07-11) | 1 | 35 |
+| Morning peak (07-11) | 2 | 33 |
+| Morning peak (07-11) | 3 | 35 |
+| Morning peak (07-11) | 4 | 44 |
+| Morning peak (07-11) | 5 | 43 |
+| Morning peak (07-11) | 6 | 729 |
+| Midday (11-16) | 1 | 62 |
+| Midday (11-16) | 2 | 39 |
+| Midday (11-16) | 3 | 49 |
+| Midday (11-16) | 4 | 68 |
+| Midday (11-16) | 5 | 199 |
+| Midday (11-16) | 6 | 617 |
+| Evening peak (16-21) | 1 | 46 |
+| Evening peak (16-21) | 2 | 37 |
+| Evening peak (16-21) | 3 | 37 |
+| Evening peak (16-21) | 4 | 26 |
+| Evening peak (16-21) | 5 | 37 |
+| Evening peak (16-21) | 6 | 87 |
+| Evening peak (16-21) | 7 | 621 |
+| Night (21-04) | 1 | 77 |
+| Night (21-04) | 2 | 42 |
+| Night (21-04) | 3 | 31 |
+| Night (21-04) | 4 | 46 |
+| Night (21-04) | 5 | 68 |
+| Night (21-04) | 6 | 324 |
 
 ## 2. How far a route moves between days
 
@@ -28,40 +52,40 @@ Range between a cell's best and worst day, as a share of its own mean wait:
 
 | percentile | spread |
 |---|---|
-| p25 | 16% |
-| p50 | 33% |
-| p75 | 53% |
-| p90 | 75% |
+| p25 | 30% |
+| p50 | 45% |
+| p75 | 64% |
+| p90 | 87% |
 
-Median **33%**, over 707 repeated cells.
+Median **45%**, over 3,501 repeated cells.
 
-In plain terms: the typical route's wait moves by about 33% of itself between one day and the next. A route reported at 20 minutes might be 17–23 minutes on any given day.
+In plain terms: the typical route's wait moves by about 45% of itself between one day and the next. A route reported at 20 minutes might be 15–25 minutes on any given day.
 
 **Least stable routes** — these are the ones whose published figure means least:
 
 | route | band | days | mean wait | best day | worst day | spread |
 |---|---|---|---|---|---|---|
-| 879DOWN | Night (21-04) | 2 | 23.4 min | 7.3 | 39.4 | 137% |
-| 889STL-RHND-2DOWN | Night (21-04) | 2 | 14.7 min | 6.5 | 22.8 | 111% |
-| VASANT VIHAR METRO STATION - ANDHERIA BAGH MORE / CHHATARPUR METRO STATION  UP | Evening peak (16-21) | 2 | 28.1 min | 12.8 | 43.5 | 109% |
-| 311ADOWN | Evening peak (16-21) | 2 | 20.6 min | 9.6 | 31.6 | 107% |
-| D-006UP | Night (21-04) | 2 | 19.5 min | 9.1 | 29.9 | 107% |
-| ML06DOWN | Night (21-04) | 2 | 19.2 min | 9.0 | 29.4 | 106% |
-| D-1104DOWN | Night (21-04) | 2 | 22.6 min | 10.7 | 34.6 | 106% |
-| 778DOWN | Night (21-04) | 2 | 17.3 min | 8.2 | 26.4 | 105% |
+| 885ESTL-REWLAUP | Evening peak (16-21) | 7 | 12.8 min | 4.0 | 39.7 | 278% |
+| 801STL-KAP-DWS-22UP | Midday (11-16) | 6 | 9.1 min | 4.7 | 26.5 | 238% |
+| 511ASTL-OKD4DOWN | Midday (11-16) | 6 | 7.8 min | 3.4 | 21.6 | 232% |
+| 427STLDOWN | Evening peak (16-21) | 7 | 15.1 min | 4.1 | 37.8 | 223% |
+| 885ESTL-REWLADOWN | Midday (11-16) | 6 | 9.0 min | 5.4 | 24.8 | 215% |
+| 978STLDOWN | Midday (11-16) | 6 | 10.6 min | 4.1 | 26.7 | 214% |
+| 78STL-WPDDOWN | Midday (11-16) | 6 | 9.2 min | 5.6 | 24.6 | 207% |
+| 413UP | Midday (11-16) | 6 | 18.0 min | 7.4 | 43.7 | 201% |
 
-**Most stable routes** — a figure for these can be quoted:
+**Most stable routes** — a figure for these can be quoted. Restricted to cells seen on at least 5 days: among two-day cells the smallest spreads are coincidences, not dependability.
 
 | route | band | days | mean wait | best day | worst day | spread |
 |---|---|---|---|---|---|---|
-| D-9908UP | Evening peak (16-21) | 2 | 22.5 min | 22.5 | 22.5 | 0% |
-| 159UP | Evening peak (16-21) | 2 | 8.8 min | 8.8 | 8.8 | 0% |
-| 539UP | Evening peak (16-21) | 2 | 12.7 min | 12.7 | 12.7 | 1% |
-| 725UP | Evening peak (16-21) | 2 | 25.3 min | 25.2 | 25.3 | 1% |
-| 114UP | Night (21-04) | 2 | 22.8 min | 22.8 | 22.9 | 1% |
-| GL-23UP | Evening peak (16-21) | 2 | 8.6 min | 8.6 | 8.7 | 1% |
-| 764STL-DWS2UP | Night (21-04) | 2 | 18.5 min | 18.4 | 18.5 | 1% |
-| 544DOWN | Evening peak (16-21) | 2 | 13.3 min | 13.3 | 13.4 | 1% |
+| 334DOWN | Morning peak (07-11) | 6 | 27.2 min | 26.4 | 28.1 | 6% |
+| 113DOWN | Morning peak (07-11) | 6 | 17.9 min | 17.2 | 18.4 | 7% |
+| D-1104DOWN | Morning peak (07-11) | 6 | 10.7 min | 10.4 | 11.2 | 7% |
+| 124DOWN | Morning peak (07-11) | 6 | 24.8 min | 24.2 | 25.9 | 7% |
+| S1DOWN | Midday (11-16) | 5 | 33.5 min | 32.4 | 34.8 | 7% |
+| 818DOWN | Morning peak (07-11) | 6 | 14.1 min | 13.6 | 14.6 | 8% |
+| D-0004UP | Morning peak (07-11) | 6 | 22.0 min | 21.5 | 23.3 | 8% |
+| 818AUP | Evening peak (16-21) | 5 | 34.1 min | 33.0 | 35.7 | 8% |
 
 ## 3. Does the league table hold from day to day?
 
@@ -70,12 +94,97 @@ mean the ranking is identical; 0 would mean yesterday's ranking tells you nothin
 
 | time band | day A | day B | routes | Spearman |
 |---|---|---|---|---|
-| Night (21-04) | 2026-12-14 | 2026-12-17 | 301 | **0.247** |
-| Evening peak (16-21) | 2026-12-14 | 2026-12-17 | 406 | **0.492** |
+| Morning peak (07-11) | 2026-12-19 | 2026-12-20 | 792 | **0.836** |
+| Morning peak (07-11) | 2026-12-19 | 2026-12-22 | 794 | **0.828** |
+| Morning peak (07-11) | 2026-12-19 | 2026-12-23 | 789 | **0.827** |
+| Morning peak (07-11) | 2026-12-19 | 2026-12-24 | 778 | **0.807** |
+| Morning peak (07-11) | 2026-12-19 | 2026-12-25 | 782 | **0.84** |
+| Morning peak (07-11) | 2026-12-20 | 2026-12-22 | 788 | **0.819** |
+| Morning peak (07-11) | 2026-12-20 | 2026-12-23 | 779 | **0.789** |
+| Morning peak (07-11) | 2026-12-20 | 2026-12-24 | 767 | **0.797** |
+| Morning peak (07-11) | 2026-12-20 | 2026-12-25 | 793 | **0.862** |
+| Morning peak (07-11) | 2026-12-22 | 2026-12-23 | 795 | **0.848** |
+| Morning peak (07-11) | 2026-12-22 | 2026-12-24 | 787 | **0.834** |
+| Morning peak (07-11) | 2026-12-22 | 2026-12-25 | 783 | **0.819** |
+| Morning peak (07-11) | 2026-12-23 | 2026-12-24 | 787 | **0.859** |
+| Morning peak (07-11) | 2026-12-23 | 2026-12-25 | 779 | **0.825** |
+| Morning peak (07-11) | 2026-12-24 | 2026-12-25 | 774 | **0.823** |
+| Early (04-07) | 2026-12-17 | 2026-12-19 | 228 | **0.671** |
+| Early (04-07) | 2026-12-17 | 2026-12-20 | 228 | **0.658** |
+| Early (04-07) | 2026-12-17 | 2026-12-22 | 223 | **0.704** |
+| Early (04-07) | 2026-12-17 | 2026-12-23 | 226 | **0.727** |
+| Early (04-07) | 2026-12-17 | 2026-12-24 | 218 | **0.701** |
+| Early (04-07) | 2026-12-17 | 2026-12-25 | 220 | **0.674** |
+| Early (04-07) | 2026-12-19 | 2026-12-20 | 231 | **0.689** |
+| Early (04-07) | 2026-12-19 | 2026-12-22 | 223 | **0.649** |
+| Early (04-07) | 2026-12-19 | 2026-12-23 | 224 | **0.663** |
+| Early (04-07) | 2026-12-19 | 2026-12-24 | 212 | **0.587** |
+| Early (04-07) | 2026-12-19 | 2026-12-25 | 225 | **0.647** |
+| Early (04-07) | 2026-12-20 | 2026-12-22 | 222 | **0.64** |
+| Early (04-07) | 2026-12-20 | 2026-12-23 | 224 | **0.612** |
+| Early (04-07) | 2026-12-20 | 2026-12-24 | 212 | **0.617** |
+| Early (04-07) | 2026-12-20 | 2026-12-25 | 230 | **0.673** |
+| Early (04-07) | 2026-12-22 | 2026-12-23 | 220 | **0.725** |
+| Early (04-07) | 2026-12-22 | 2026-12-24 | 217 | **0.627** |
+| Early (04-07) | 2026-12-22 | 2026-12-25 | 213 | **0.677** |
+| Early (04-07) | 2026-12-23 | 2026-12-24 | 214 | **0.657** |
+| Early (04-07) | 2026-12-23 | 2026-12-25 | 217 | **0.673** |
+| Early (04-07) | 2026-12-24 | 2026-12-25 | 209 | **0.653** |
+| Midday (11-16) | 2026-12-18 | 2026-12-19 | 634 | **0.367** |
+| Midday (11-16) | 2026-12-18 | 2026-12-20 | 633 | **0.334** |
+| Midday (11-16) | 2026-12-18 | 2026-12-22 | 631 | **0.387** |
+| Midday (11-16) | 2026-12-18 | 2026-12-23 | 632 | **0.355** |
+| Midday (11-16) | 2026-12-18 | 2026-12-24 | 630 | **0.349** |
+| Midday (11-16) | 2026-12-19 | 2026-12-20 | 868 | **0.714** |
+| Midday (11-16) | 2026-12-19 | 2026-12-22 | 871 | **0.737** |
+| Midday (11-16) | 2026-12-19 | 2026-12-23 | 863 | **0.709** |
+| Midday (11-16) | 2026-12-19 | 2026-12-24 | 869 | **0.744** |
+| Midday (11-16) | 2026-12-20 | 2026-12-22 | 865 | **0.723** |
+| Midday (11-16) | 2026-12-20 | 2026-12-23 | 847 | **0.697** |
+| Midday (11-16) | 2026-12-20 | 2026-12-24 | 858 | **0.725** |
+| Midday (11-16) | 2026-12-22 | 2026-12-23 | 877 | **0.726** |
+| Midday (11-16) | 2026-12-22 | 2026-12-24 | 880 | **0.73** |
+| Midday (11-16) | 2026-12-23 | 2026-12-24 | 881 | **0.748** |
+| Night (21-04) | 2026-12-18 | 2026-12-19 | 400 | **0.511** |
+| Night (21-04) | 2026-12-18 | 2026-12-21 | 403 | **0.574** |
+| Night (21-04) | 2026-12-18 | 2026-12-22 | 405 | **0.53** |
+| Night (21-04) | 2026-12-18 | 2026-12-23 | 404 | **0.542** |
+| Night (21-04) | 2026-12-18 | 2026-12-24 | 385 | **0.586** |
+| Night (21-04) | 2026-12-19 | 2026-12-21 | 402 | **0.54** |
+| Night (21-04) | 2026-12-19 | 2026-12-22 | 401 | **0.544** |
+| Night (21-04) | 2026-12-19 | 2026-12-23 | 393 | **0.511** |
+| Night (21-04) | 2026-12-19 | 2026-12-24 | 382 | **0.509** |
+| Night (21-04) | 2026-12-21 | 2026-12-22 | 412 | **0.609** |
+| Night (21-04) | 2026-12-21 | 2026-12-23 | 394 | **0.549** |
+| Night (21-04) | 2026-12-21 | 2026-12-24 | 389 | **0.541** |
+| Night (21-04) | 2026-12-22 | 2026-12-23 | 398 | **0.585** |
+| Night (21-04) | 2026-12-22 | 2026-12-24 | 397 | **0.547** |
+| Night (21-04) | 2026-12-23 | 2026-12-24 | 386 | **0.59** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-18 | 716 | **0.664** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-19 | 725 | **0.631** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-20 | 714 | **0.65** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-22 | 708 | **0.665** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-23 | 707 | **0.674** |
+| Evening peak (16-21) | 2026-12-14 | 2026-12-24 | 700 | **0.677** |
+| Evening peak (16-21) | 2026-12-18 | 2026-12-19 | 727 | **0.674** |
+| Evening peak (16-21) | 2026-12-18 | 2026-12-20 | 720 | **0.649** |
+| Evening peak (16-21) | 2026-12-18 | 2026-12-22 | 708 | **0.637** |
+| Evening peak (16-21) | 2026-12-18 | 2026-12-23 | 717 | **0.682** |
+| Evening peak (16-21) | 2026-12-18 | 2026-12-24 | 708 | **0.65** |
+| Evening peak (16-21) | 2026-12-19 | 2026-12-20 | 732 | **0.686** |
+| Evening peak (16-21) | 2026-12-19 | 2026-12-22 | 723 | **0.665** |
+| Evening peak (16-21) | 2026-12-19 | 2026-12-23 | 721 | **0.69** |
+| Evening peak (16-21) | 2026-12-19 | 2026-12-24 | 717 | **0.661** |
+| Evening peak (16-21) | 2026-12-20 | 2026-12-22 | 713 | **0.628** |
+| Evening peak (16-21) | 2026-12-20 | 2026-12-23 | 715 | **0.647** |
+| Evening peak (16-21) | 2026-12-20 | 2026-12-24 | 707 | **0.655** |
+| Evening peak (16-21) | 2026-12-22 | 2026-12-23 | 721 | **0.702** |
+| Evening peak (16-21) | 2026-12-22 | 2026-12-24 | 710 | **0.68** |
+| Evening peak (16-21) | 2026-12-23 | 2026-12-24 | 711 | **0.69** |
 
-Strongest agreement between two days: **0.492**.
+Strongest agreement between two days: **0.862**.
 
-The ranking partly holds: there is real signal, but a route's position moves enough that only the extremes should be read as the route's own behaviour.
+The ranking largely holds. A route that waits badly on one day tends to wait badly on another, so the report card's ordering is reporting a property of the route even where the exact minutes move.
 
 ## What this does not settle
 

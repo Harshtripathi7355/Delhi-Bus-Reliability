@@ -4,15 +4,18 @@ Delhi's buses broadcast their GPS position every 30 seconds. Nobody publishes wh
 **how long you actually wait**. This project records the live feed, reconstructs where each bus went,
 and scores every route on the wait it really delivers.
 
-> **The headline:** across **981 route directions** (587 distinct bus numbers) and **693,013
-> measured gaps between buses at named stops**, a passenger waits **1.96× longer** than the same
-> buses evenly spaced would require. **10.9%** of gaps are under two minutes — buses arriving in
-> pairs — while **27.2%** are over half an hour.
+> **The headline:** across **1,259 route directions** (748 distinct bus numbers) and **7.0 million
+> measured gaps between buses at named stops**, a passenger waits **1.86× longer** than the same
+> buses evenly spaced would require. **10.4%** of gaps are under two minutes — buses arriving in
+> pairs — while **26.8%** are over half an hour.
 >
-> And unevenness **rises through the day**, from 1.68× at dawn to **2.09× at night** — the opposite
-> of what traffic would predict.
+> The **evening peak is the worst band** at 1.96×, the early morning the evenest at 1.69×. An
+> earlier version of this README said the opposite, on a fifth of the data: see
+> [docs/findings.md](docs/findings.md) §2 for what moved and why a thin sample said what it did.
 >
-> Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
+> Built on **156 hours** of recorded feed over eleven service days, four of them complete.
+> A route's day-to-day *ranking* reproduces (Spearman 0.54–0.83 by band); its exact minutes move
+> about 45%. Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
 
 ## Three things the feed turned out to be hiding
 
@@ -79,7 +82,7 @@ The static feed now ships 3,498 official shapes, so they are read instead
 ([`analytics/route_shapes.py`](analytics/route_shapes.py)) — and, usefully, the old derivation can
 finally be checked:
 
-- **The observed positions sit a median 10.5 m from the official path**, with 1,861 of 2,388
+- **The observed positions sit a median 10.5 m from the official path**, with 1,992 of 2,466
   observed routes fitting well enough to measure on. This is the only number in the project validated against
   something other than its own output.
 - **The derivation had been working.** For the 753 routes both methods rate good, the derived path
@@ -191,10 +194,10 @@ the recorder in a Claude Code cloud session and pushes one Parquet per hour to t
 
 | Phase | | |
 |---|---|---|
-| 0 | Feed access, recorder, profiling | ✅ 6.48M fixes over 36.5 h, profile written |
+| 0 | Feed access, recorder, profiling | ✅ 57.7M fixes over 156 h, profile written |
 | 1 | Kafka ingestion + replay | ✅ 5,652 records at ~6,200 rec/s, keyed over 6 partitions |
 | 2 | Spark Structured Streaming | ✅ 2,398 silver rows, 0 duplicates, 64 rejects in the DLQ, rerun against the same checkpoint added nothing |
-| 3 | Route geometry, crossings, dbt marts | ✅ 1,861 official paths, 1,096,613 crossings at real stops, 52 dbt nodes green |
+| 3 | Route geometry, crossings, dbt marts | ✅ 1,992 official paths, 9.3M crossings at real stops, 52 dbt nodes green |
 | 4 | Airflow + Prometheus/Grafana | ✅ 3 DAGs parse and run, Prometheus scraping, dashboard provisioned |
 | 5 | Streamlit + findings | ✅ app with a live map, [findings](docs/findings.md), and a weekly auto-report |
 | 6 | Load test, chaos test, deploy | CI ✅, the rest ⏳ |

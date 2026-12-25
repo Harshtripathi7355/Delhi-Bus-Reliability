@@ -9,7 +9,31 @@ import pytest
 from analytics import headline
 
 
-def warehouse(rows) -> duckdb.DuckDBPyConnection:
+def hours_of(band: str) -> list[int]:
+    """The IST hours a band spans, so a fixture can say whether a band-day was fully recorded."""
+    return {
+        "early": [4, 5, 6],
+        "am_peak": [7, 8, 9, 10],
+        "midday": [11, 12, 13, 14, 15],
+        "pm_peak": [16, 17, 18, 19, 20],
+        "night": [21, 22, 23, 0, 1, 2, 3],
+    }[band]
+
+
+def crossings_sql(cover: dict[str, list[int]], day: str = "2026-12-17") -> str:
+    """One crossing per (band, hour), which is all the whole-band-day filter counts."""
+    values = ", ".join(
+        f"('{day}', '{band}', timestamp '{day} {h:02d}:30:00')"
+        for band, hrs in cover.items()
+        for h in hrs
+    )
+    return f"""
+        create table stg_crossings as
+        select * from (values {values}) as t(service_date, time_band, crossing_ist)
+    """
+
+
+def warehouse(rows, cover: dict[str, list[int]] | None = None) -> duckdb.DuckDBPyConnection:
     """(route_id, route_key, direction_id, band, headways, awt, typical) -> a stand-in warehouse."""
     df = pd.DataFrame(
         rows,
@@ -32,9 +56,14 @@ def warehouse(rows) -> duckdb.DuckDBPyConnection:
     con.execute("create table mart_route_reliability as select * from _r")
     con.execute("""
         create table mart_point_wait as
-        select '2026-12-17' as service_date, 's1' as stop_id, 'Stop One' as stop_name,
-               5.0 as awt_min, 4.0 as mean_headway_min
+        select '2026-12-17' as service_date, 'night' as time_band, 's1' as stop_id,
+               'Stop One' as stop_name, 5.0 as awt_min, 4.0 as mean_headway_min
     """)
+    # Unless a test says otherwise, every band in the fixture was recorded in full, so the
+    # whole-band-day filter lets everything through and the other tests measure what they mean to.
+    if cover is None:
+        cover = {b: hours_of(b) for b in headline.BAND_HOURS}
+    con.execute(crossings_sql(cover))
     return con
 
 
@@ -139,3 +168,37 @@ class TestReport:
         text = headline.report(con)
         assert "| route directions | 2 |" in text
         assert "| bus numbers | 1 |" in text
+
+
+class TestWholeBandDays:
+    """A band recorded for part of its span cannot be averaged in beside one recorded in full.
+
+    A one-hour window cannot hold a long gap followed by another bus, so a truncated band reports
+    a short wait for a reason that has nothing to do with the service. This cost the project a
+    wrong table once: the five shortest evening-peak waits all came from a 19:57-21:00 sliver.
+    """
+
+    rows = [
+        ("1", "101", 1, "pm_peak", 1_000, 20.0, 20.0),
+        ("2", "102", 1, "night", 1_000, 5.0, 10.0),
+    ]
+
+    def test_a_fully_recorded_band_is_counted(self):
+        con = warehouse(self.rows)
+        assert "Evening peak (16-21)" in headline.report(con)
+
+    def test_a_band_missing_an_hour_is_dropped(self):
+        con = warehouse(
+            self.rows,
+            cover={"pm_peak": hours_of("pm_peak")[:-1], "night": hours_of("night")},
+        )
+        text = headline.report(con)
+        assert "Evening peak (16-21)" not in text
+        assert "Night (21-04)" in text
+
+    def test_the_report_says_how_many_were_kept(self):
+        con = warehouse(
+            self.rows,
+            cover={"pm_peak": hours_of("pm_peak")[:-1], "night": hours_of("night")},
+        )
+        assert "1 of 2 band-days qualify" in headline.report(con)
