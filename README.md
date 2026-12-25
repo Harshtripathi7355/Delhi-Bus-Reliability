@@ -17,6 +17,52 @@ and scores every route on the wait it really delivers.
 > A route's day-to-day *ranking* reproduces (Spearman 0.54–0.83 by band); its exact minutes move
 > about 45%. Full numbers and caveats: **[docs/findings.md](docs/findings.md)**.
 
+## What it looks like
+
+There is no hosted demo. The app reads the DuckDB warehouse next to it — 728 MB, too big to ship
+to a free host — so it runs locally with `uv run streamlit run app\streamlit_app.py`. The shots
+below are the real app on all 156 recorded hours. Three of the four tabs need nothing but the
+warehouse; **Live map** is the exception and wants the stream tier up (`docker compose up -d`
+plus the Spark job), so it is not shown here.
+
+### Route report card — "when is this bus worth waiting for?"
+
+Pick a route direction and the app scores each time band on what a passenger actually waits.
+**764UP**, Bahadurgarh to south Delhi, is evenest in the evening peak (score 57.5, 8.8 min) and
+worst at night (32.0, 18.6 min) — nearly the reverse of the city-wide pattern, which is why the
+leaderboards are read per band rather than per route. Every row is rolled up over the whole
+band-days the route was seen on, and **Days** says how many stand behind it.
+
+![Route report card for 764UP: five time bands, evening peak best at score 57.5, night worst at 32.0](docs/img/01-route-card.png)
+
+### Where on the route the waiting happens
+
+The same route, stop by stop, one line per time band. The wait is not spread evenly along it: the
+night line sits near 23 minutes through the middle of the route and the midday line climbs steadily
+from km 9 to km 25, where **Palam Airport Bypass** is the worst stop on the route at 40.0 min. A
+break in a line is a stop with too few crossings, or one the route passes twice too closely to tell
+apart.
+
+![Wait in minutes against km from the start of route 764UP, one line per time band](docs/img/02-where-waiting.png)
+
+### The route, as the buses actually drive it
+
+The path comes from the static feed's `shapes.txt`, and the recorded positions sit a median **11 m**
+from it with **97% within 150 m** — the one number in this project checked against something other
+than its own output.
+
+![Route 764UP drawn on a map of Delhi, 39.7 km from Bahadurgarh to south Delhi](docs/img/03-route-map.png)
+
+### Leaderboards — the best and worst of a time band
+
+Evening peak, limited to routes with at least 1,000 measured headways on at least 3 days. The
+spread is wide and real: **78DOWN** scores 65.2 on a 4.1-minute typical gap and a 5.5-minute wait,
+while **33AUP** scores 8.2 — a 28-minute gap and a **34.8-minute** wait on the same evenings.
+
+![Evening peak leaderboard: 78DOWN most reliable at 65.2, 33AUP least at 8.2](docs/img/04-leaderboard.png)
+
+---
+
 ## Three things the feed turned out to be hiding
 
 Profiling came before the pipeline, and it changed the design three times

@@ -17,15 +17,14 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from analytics import coverage
-
 ROOT = Path(__file__).resolve().parent.parent
 
-# `streamlit run app/streamlit_app.py` puts app/ on sys.path, not the project root, so `app.live`
-# is not importable without this.
+# `streamlit run app/streamlit_app.py` puts app/ on sys.path, not the project root, so neither
+# `app.live` nor `analytics` is importable without this. Both imports must stay below it.
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from analytics import coverage  # noqa: E402
 from app import live, route_map  # noqa: E402
 
 WAREHOUSE = ROOT / "data" / "warehouse.duckdb"
@@ -47,6 +46,40 @@ MARTS = ("mart_route_reliability", "mart_point_wait", "mart_route_points", "fct_
          "stg_crossings")
 
 
+# mart_route_reliability has one row per route, band AND service day. Both the report card and
+# the leaderboard read as if a row were a band, which showed the same route several times and
+# ranked route-days instead of routes. This rolls the days up to the grain those two tabs mean,
+# over whole band-days only, the way docs/findings.md counts. Rates are weighted by the number
+# of headways behind them, so a day with 20 headways cannot outvote a day with 2,000, and the
+# score is recomputed from the rolled-up rates rather than averaged -- the same formula as
+# analytics/dbt/models/marts/mart_route_reliability.sql.
+ROUTE_BAND_SQL = """
+CREATE VIEW route_band AS
+SELECT route_id,
+       any_value(route_short_name)              AS route_short_name,
+       any_value(route_key)                     AS route_key,
+       any_value(direction_name)                AS direction_name,
+       time_band,
+       count(DISTINCT service_date)             AS days,
+       sum(headways)                            AS headways,
+       max(buses)                               AS buses,
+       max(points_measured)                     AS points_measured,
+       round(sum(typical_headway_min * headways) / sum(headways), 2) AS typical_headway_min,
+       round(sum(awt_min * headways)             / sum(headways), 2) AS awt_min,
+       max(worst_point_awt_min)                 AS worst_point_awt_min,
+       round(sum(bunching_pct * headways)       / sum(headways), 1)  AS bunching_pct,
+       round(sum(gap_pct * headways)            / sum(headways), 1)  AS gap_pct,
+       round(greatest(0, 100
+           - 2.0 * least(sum(awt_min * headways)      / sum(headways), 30)
+           - 0.8 * sum(bunching_pct * headways)       / sum(headways)
+           - 0.4 * sum(gap_pct * headways)            / sum(headways)
+       ), 1)                                    AS reliability_score
+FROM mart_route_reliability
+JOIN complete_band_days USING (service_date, time_band)
+GROUP BY route_id, time_band
+"""
+
+
 @st.cache_resource
 def connect() -> duckdb.DuckDBPyConnection:
     """In-memory connection with the warehouse attached read-only.
@@ -65,6 +98,7 @@ def connect() -> duckdb.DuckDBPyConnection:
     con.execute(
         f"CREATE VIEW geometry AS SELECT * FROM read_parquet('{GEOMETRY.as_posix()}')"
     )
+    con.execute(ROUTE_BAND_SQL)
     return con
 
 
@@ -207,7 +241,7 @@ with tab_route:
     routes = query("""
         SELECT route_id, route_short_name, route_key, direction_name,
                sum(headways) AS headways
-        FROM mart_route_reliability GROUP BY 1, 2, 3, 4 ORDER BY headways DESC
+        FROM route_band GROUP BY 1, 2, 3, 4 ORDER BY headways DESC
     """)
     if routes.empty:
         st.info("No routes have enough data yet.")
@@ -220,9 +254,7 @@ with tab_route:
     row = routes[routes["label"] == picked].iloc[0]
     rid = str(row.route_id)
 
-    card = query(
-        "SELECT * FROM mart_route_reliability WHERE route_id = ?", (rid,)
-    )
+    card = query("SELECT * FROM route_band WHERE route_id = ?", (rid,))
     card["band_rank"] = card["time_band"].map({b: i for i, b in enumerate(BAND_ORDER)})
     card = card.sort_values("band_rank")
 
@@ -237,7 +269,7 @@ with tab_route:
     st.subheader("By time of day")
     show = card[[
         "time_band", "typical_headway_min", "awt_min", "worst_point_awt_min",
-        "bunching_pct", "gap_pct", "buses", "points_measured", "reliability_score",
+        "bunching_pct", "gap_pct", "buses", "points_measured", "days", "reliability_score",
     ]].copy()
     show["time_band"] = show["time_band"].map(band_label)
     st.dataframe(
@@ -250,6 +282,7 @@ with tab_route:
             "gap_pct": "Long gaps %",
             "buses": "Buses",
             "points_measured": "Points measured",
+            "days": "Days",
             "reliability_score": "Score /100",
         }),
         hide_index=True,
@@ -376,14 +409,19 @@ with tab_route:
 
 with tab_board:
     band = st.selectbox("Time of day", BAND_ORDER, index=3, format_func=band_label)
-    min_headways = st.slider("Minimum headways measured", 20, 500, 100, step=20)
+    # Headways are now summed over every whole band-day a route was seen on, so the old bar of
+    # 100 let in cells a quarter the size of the median. Days matter separately: a route seen
+    # once can top the table on a quiet evening and never repeat it (docs/repeatability.md).
+    bar_l, bar_r = st.columns(2)
+    min_headways = bar_l.slider("Minimum headways measured", 100, 5000, 1000, step=100)
+    min_days = bar_r.slider("Minimum days seen", 1, 8, 3)
     board = query("""
-        SELECT route_short_name, awt_min, typical_headway_min, bunching_pct, gap_pct,
-               buses, headways, reliability_score
-        FROM mart_route_reliability
-        WHERE time_band = ? AND headways >= ?
+        SELECT route_short_name, reliability_score, awt_min, typical_headway_min,
+               bunching_pct, gap_pct, buses, headways, days
+        FROM route_band
+        WHERE time_band = ? AND headways >= ? AND days >= ?
         ORDER BY reliability_score DESC
-    """, (band, min_headways))
+    """, (band, min_headways, min_days))
     if board.empty:
         st.info("No routes clear that bar in this time band.")
     else:
@@ -393,6 +431,11 @@ with tab_board:
         left.dataframe(board.head(15), hide_index=True, width="stretch")
         right.subheader("Least reliable")
         right.dataframe(board.tail(15).iloc[::-1], hide_index=True, width="stretch")
+        st.caption(
+            f"{len(board):,} route directions clear both bars in this band. Each row is the "
+            "route rolled up over the whole band-days it was seen on, with rates weighted by "
+            "how many headways stand behind them — not a single day's showing."
+        )
 
 with tab_method:
     st.markdown("""
@@ -430,9 +473,10 @@ turned into reliability metrics:
 - **Not all of Delhi.** The feed carries cluster buses; DTC buses are listed as coming later.
 - **Not boardings.** A crossing is when a bus passed a stop, not whether it stopped, opened its
   doors, or had room. The feed cannot see any of that.
-- **Not a long record.** 18 hours so far: one evening peak, part of a midday, two partial nights,
-  and no morning at all. Nothing has been seen twice in the same time band, so no figure here can
-  yet be called a route's normal behaviour.
+- **Not a long year.** 156 hours over 11 service days, so most route/time-band cells have now
+  been seen on more than one day (93.5% of the cells thick enough to score) and the figures here
+  are a fortnight's behaviour, not a single evening's. They are still not a season's: no summer,
+  no monsoon, no holiday timetable.
 - **Not ground-truthed.** Nobody has stood at a stop with a notebook and checked an arrival time.
 
 The feed's own `speed` field is ignored: it moves opposite to how fast buses are really going
