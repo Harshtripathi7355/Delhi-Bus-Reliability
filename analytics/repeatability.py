@@ -37,15 +37,14 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from analytics.coverage import prepare as prepare_band_days
+
 log = logging.getLogger("repeatability")
 
 WAREHOUSE = Path("data/warehouse.duckdb")
 OUT = Path("docs/repeatability.md")
 
 # Per day, per cell. Below this the day's own AWT is too noisy to compare with another day's.
-# Band lengths in hours, for the whole-band-day filter; see analytics.headline.
-BAND_HOURS = {"early": 3, "am_peak": 4, "midday": 5, "pm_peak": 5, "night": 7}
-
 MIN_HEADWAYS = 50
 # "Most stable" is picked by smallest spread, and a spread can only be small by luck when there
 # are few days to disagree: with thousands of cells, the very smallest spreads all belong to
@@ -78,24 +77,9 @@ def connect(warehouse: Path = WAREHOUSE) -> duckdb.DuckDBPyConnection:
 def cells(con: duckdb.DuckDBPyConnection, min_headways: int = MIN_HEADWAYS) -> pd.DataFrame:
     """One row per route, band and service date, for cells thick enough to compare.
 
-    Restricted to band-days the recording covers in full, for the same reason as
-    `analytics.headline`: a band seen for one hour of its five reports a short wait because the
-    window is too narrow to hold a long gap, not because the buses came. Comparing that against a
-    whole day of the same band would measure the recording, not the service.
+    Restricted to band-days the recording covers in full; `analytics.coverage` says why.
     """
-    needed = ", ".join(f"('{b}', {h})" for b, h in BAND_HOURS.items())
-    con.execute(f"""
-        create or replace temp view complete_band_days as
-        with covered as (
-          select service_date, time_band, count(distinct hour(crossing_ist)) as hrs
-          from w.main.stg_crossings
-          group by 1, 2
-        ),
-        needed(time_band, need) as (values {needed})
-        select c.service_date, c.time_band
-        from covered c join needed n using (time_band)
-        where c.hrs >= n.need
-    """)
+    prepare_band_days(con, crossings="w.main.stg_crossings")
     return con.execute(
         """
         select strftime(r.service_date, '%Y-%m-%d') as service_date,

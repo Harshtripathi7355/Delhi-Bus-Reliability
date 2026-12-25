@@ -6,7 +6,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from analytics import headline
+from analytics import coverage, headline
 
 
 def hours_of(band: str) -> list[int]:
@@ -62,7 +62,7 @@ def warehouse(rows, cover: dict[str, list[int]] | None = None) -> duckdb.DuckDBP
     # Unless a test says otherwise, every band in the fixture was recorded in full, so the
     # whole-band-day filter lets everything through and the other tests measure what they mean to.
     if cover is None:
-        cover = {b: hours_of(b) for b in headline.BAND_HOURS}
+        cover = {b: hours_of(b) for b in coverage.BAND_HOURS}
     con.execute(crossings_sql(cover))
     return con
 

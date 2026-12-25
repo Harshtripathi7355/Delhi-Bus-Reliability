@@ -29,6 +29,8 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from analytics import coverage
+
 log = logging.getLogger("headline")
 
 WAREHOUSE = Path("data/warehouse.duckdb")
@@ -42,27 +44,6 @@ BAND_LABEL = {
     "pm_peak": "Evening peak (16-21)",
     "night": "Night (21-04)",
 }
-
-# How many hours each band spans, so a band-day can be checked for being whole. A band observed
-# for one hour of its five cannot be averaged in beside a band observed for all five: a one-hour
-# window physically cannot contain a long gap followed by another bus, so a truncated band reports
-# waits that are short for a reason that has nothing to do with the service. On this warehouse that
-# was not hypothetical -- the five shortest evening-peak waits all came from 2026-12-21, whose
-# evening peak is a 19:57-21:00 sliver, and they displaced the real ones.
-BAND_HOURS = {"early": 3, "am_peak": 4, "midday": 5, "pm_peak": 5, "night": 7}
-
-COMPLETE_BAND_DAYS_SQL = """
-create or replace temp view complete_band_days as
-with covered as (
-  select service_date, time_band, count(distinct hour(crossing_ist)) as hrs
-  from stg_crossings
-  group by 1, 2
-),
-needed(time_band, need) as (values {needed})
-select c.service_date, c.time_band
-from covered c join needed n using (time_band)
-where c.hrs >= n.need
-"""
 
 BANDS_SQL = """
 select
@@ -106,14 +87,8 @@ def unevenness(awt: float, typical: float) -> float:
     return 2.0 * awt / typical
 
 
-def prepare(con: duckdb.DuckDBPyConnection) -> None:
-    """Define `complete_band_days`. Idempotent, and every query here depends on it."""
-    needed = ", ".join(f"('{b}', {h})" for b, h in BAND_HOURS.items())
-    con.execute(COMPLETE_BAND_DAYS_SQL.format(needed=needed))
-
-
 def bands(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    prepare(con)
+    coverage.prepare(con)
     df = con.execute(BANDS_SQL).df()
     df["unevenness"] = unevenness(df["awt_min"], df["typical_min"])
     df["order"] = df["time_band"].map({b: i for i, b in enumerate(BAND_ORDER)})
@@ -143,7 +118,7 @@ select
 
 
 def report(con: duckdb.DuckDBPyConnection) -> str:
-    prepare(con)
+    coverage.prepare(con)
     d = con.execute(DROPPED_SQL).df().iloc[0]
     df = bands(con)
     o = con.execute(OVERALL_SQL).df().iloc[0]

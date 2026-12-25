@@ -17,6 +17,8 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+from analytics import coverage
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # `streamlit run app/streamlit_app.py` puts app/ on sys.path, not the project root, so `app.live`
@@ -41,7 +43,8 @@ BAND_LABEL = {
 st.set_page_config(page_title="Delhi Bus Reliability", page_icon="bus", layout="wide")
 
 
-MARTS = ("mart_route_reliability", "mart_point_wait", "mart_route_points", "fct_headways")
+MARTS = ("mart_route_reliability", "mart_point_wait", "mart_route_points", "fct_headways",
+         "stg_crossings")
 
 
 @st.cache_resource
@@ -56,6 +59,9 @@ def connect() -> duckdb.DuckDBPyConnection:
     con.execute(f"ATTACH '{WAREHOUSE.as_posix()}' AS w (READ_ONLY)")
     for table in MARTS:
         con.execute(f"CREATE VIEW {table} AS SELECT * FROM w.main.{table}")
+    # The same whole-band-day filter the documents use, so the front page cannot advertise a
+    # different headway count from findings.md. See analytics/coverage.py.
+    coverage.prepare(con)
     con.execute(
         f"CREATE VIEW geometry AS SELECT * FROM read_parquet('{GEOMETRY.as_posix()}')"
     )
@@ -105,6 +111,7 @@ overview = query("""
            count(DISTINCT service_date) AS days,
            round(avg(awt_min), 1) AS avg_wait
     FROM mart_route_reliability
+    JOIN complete_band_days USING (service_date, time_band)
 """).iloc[0]
 
 c1, c2, c3, c4 = st.columns(4)
